@@ -85,7 +85,7 @@ The free area, `npx studio show <film>` names it, is a limit for texts, not a fr
 | `k.glow(x, y, radius, color, opacity)` | soft light behind something |
 | `k.put(photo, x, y, width, { crop, soft, radius, o, r, s })` | a picture, x and y are its middle. `soft: 90` lets the edges at which `crop` cuts fade out over 90 px |
 | `k.crop`, `k.zoom`, `k.rows`, `photo.box`, `photo.strong` | everything about the words in a photo, see [photos.md](photos.md) |
-| `k.frame(asset, p, x, y, width)` | one picture of a sequence, p 0 to 1 |
+| `k.frame(asset, p, x, y, width, { crop, whole })` | one picture of a sequence, p 0 to 1. Between two pictures it mixes both, and a phone page has only every second one. `whole: true` always shows one alone: take it when words, numbers or a clock are in the pictures |
 | `k.card(pose, { w, h, fill, r, shadow }, draw)` | a card, everything inside is cut at its edge, 0, 0 is its middle |
 | `k.group(pose, draw)` | several things moved, turned or scaled as one. Around the whole scene it is a camera |
 | `k.type(text, pose, { size, w, align, color, face, weight, leading, flat, with })` | a text, y is its middle. It gets smaller by itself until it fits into the width `w`. `with: 'other'` keeps two lines of one headline at one size: each names the other, both have the same `w`. `flat` puts line breaks into one row |

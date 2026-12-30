@@ -18,7 +18,7 @@ const { title, description, inner = false, dark = false } = Astro.props, { says 
     {description && <meta name="description" content={description} />}
     {data.url && !inner && <Fragment><link rel="canonical" href={data.url} /><meta property="og:title" content={title} /><meta property="og:description" content={description} /><meta property="og:url" content={data.url} />{data.image && <meta property="og:image" content={new URL(data.image.slice(1), data.url).href} />}</Fragment>}
     <link rel="icon" href={data.icon} />
-    {data.preload.map(href => <link rel="preload" as="font" type="font/woff2" href={href} crossorigin />)}
+    {data.preload.map(href => <link rel="preload" as="font" type={`font/${href.split('.').at(-1)}`} href={href} crossorigin />)}
     <style is:inline set:html={data.css} />
     <script is:inline>document.documentElement.classList.add('live');</script>
   </head>

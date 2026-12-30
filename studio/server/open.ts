@@ -58,5 +58,5 @@ export const wantsBrowser = (env: NodeJS.ProcessEnv, terminal: boolean, platform
 /** Without `windowsHide`: these programs have no window of their own, and with it Windows could hide the browser. */
 function showBrowser(url: string): void {
   const [program, ...args] = process.platform === 'win32' ? ['rundll32', 'url.dll,FileProtocolHandler', url] : [process.platform === 'darwin' ? 'open' : 'xdg-open', url];
-  spawn(program!, args, { stdio: 'ignore', detached: true }).on('error', () => { /* the address stands in the terminal */ }).unref();
+  spawn(program!, args, { stdio: 'ignore', detached: true, env: process.env }).on('error', () => { /* the address stands in the terminal */ }).unref();
 }

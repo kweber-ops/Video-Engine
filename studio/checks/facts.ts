@@ -3,8 +3,9 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Seen } from '../engine/seen.ts';
 import type { Asset, Film } from '../engine/types.ts';
+import { brandFile, sampleIn } from '../project/brand.ts';
 import { readJson } from '../project/json.ts';
-import { StudioError } from '../project/paths.ts';
+import { StudioError, toUrlPath } from '../project/paths.ts';
 import type { Project } from '../project/read.ts';
 import { count, quote } from './pace.ts';
 import type { Finding, Result } from './finding.ts';
@@ -39,8 +40,12 @@ export function facts(p: Project, film: Film, seen: Seen[]): Result {
     });
     else if (strange.length) items.push({ ...about, text: `the photo "${a.id}" names the fact ${strange.join(', ')}, which is not in facts.md.`, fix: `Add ${strange.join(', ')} to facts.md with its source, or correct "fact" in assets/shots.json, then: npx studio shoot ${p.film} ${a.id}` });
   }
+  // Whoever types this address finds nobody.
+  const url = sampleIn(p.root, p.brand, film.lang).get('url'), there = url && seen.find(s => s.texts.some(x => x.id === 'brand.url')), old: Finding[] = there ? [{
+    key: 'sample', at: there.t, text: `the address ${quote(film.brand.texts.url)} is the one of the sample brand.`, fix: `Write your own into ${toUrlPath(p.root, brandFile(p.root, p.brand.id))}: ${url}.`,
+  }] : [];
   const none = all.filter(x => x.fact === 'none').length + photos.filter(a => of(a).join() === 'none').length, total = all.length + photos.length;
-  return { found: broken.length ? 'page.json is broken' : items.length ? `${items.length} of ${total} without a fact` : `${count(all.length, 'text')}${photos.length ? ` and ${count(photos.length, 'photo')}` : ''}${none ? `, ${none} of them claim nothing` : ''}`, items: [...broken, ...items] };
+  return { found: broken.length ? 'page.json is broken' : items.length ? `${items.length} of ${total} without a fact` : old.length ? 'the address of the sample brand' : `${count(all.length, 'text')}${photos.length ? ` and ${count(photos.length, 'photo')}` : ''}${none ? `, ${none} of them claim nothing` : ''}`, items: [...broken, ...items, ...old] };
 }
 
 /** The first words that can be read in a photo, for one sentence. What stands there twice is said once. */

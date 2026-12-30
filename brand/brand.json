@@ -1,6 +1,5 @@
 {
-  "schemaVersion": 1,
-  "id": "muster",
+  "id": "own",
   "name": "Muster Marke",
   "legalName": "Muster Marke GmbH",
   "note": "A made-up brand. Put your own name, colours, fonts, logo and texts here, see README.md.",
@@ -28,10 +27,6 @@
       "primary": "#5C8DFF",
       "wordmarkSecondary": "#C9D8FF"
     }
-  },
-  "gradients": {
-    "primary": ["#1450E5", "#5C8DFF"],
-    "glowOpacity": 0.2
   },
   "fonts": {
     "display": {
@@ -63,12 +58,9 @@
     "wordmark": {
       "primary": "Muster",
       "secondary": "Marke"
-    },
-    "minHeightPx": 56,
-    "clearSpaceRatio": 0.5
+    }
   },
   "copy": {
-    "kicker": "Muster Marke GmbH",
     "claim": "Einfach fragen. Mit Fundstelle.",
     "tagline": "Fragen statt suchen.",
     "cta": "Kostenloses Erstgespräch",
@@ -84,13 +76,10 @@
     "de": { "mustermarke.example": "Muster-Marke-Punkt-Exämpel" }
   },
   "shape": {
-    "radiusPx": 4,
     "cardRadiusPx": 12,
-    "pillRadiusPx": 9999,
-    "accentBarHeightPx": 12
+    "pillRadiusPx": 9999
   },
   "motion": {
-    "fps": 30,
     "maxTransitionFrames": 15,
     "easing": [0.16, 1, 0.3, 1]
   },
@@ -98,10 +87,5 @@
     "maxWordsPerLine": 8,
     "minFontPxAt1080p": 56,
     "safeAreaPx": { "x": 120, "y": 100 }
-  },
-  "video": {
-    "width": 1920,
-    "height": 1080,
-    "fps": 30
   }
 }

@@ -1,6 +1,6 @@
 # What Video Engine can do
 
-Version 1.0.0. A test compares the lists in this file with the code, so they stay right. What is tested, and how well it works, stands in [STATUS.md](STATUS.md).
+Version 1.0.1. A test compares the names and most numbers in this file with the code, so they stay right. What is tested, and how well it works, stands in [STATUS.md](STATUS.md).
 
 ## In short
 
@@ -16,17 +16,20 @@ Version 1.0.0. A test compares the lists in this file with the code, so they sta
 |---|---|
 | Formats | tall 1080 x 1920 and wide 1920 x 1080, two layouts of the same story, 30 pictures a second |
 | File | MP4, H.264 (High, 4.1) with AAC sound at 48 kHz, colours in BT.709, loudness -14 LUFS, for each format and language |
-| Languages | any number in one film. There is a voice for German and English |
-| Scenes | one small function `draw(t, k)` each: it draws second `t` with the drawing kit `k`. The same second always gives the same picture, forwards, backwards, in the studio, in the MP4 and on the page |
+| Languages | German, English or both in one film, each with its own voice. A new film gets the language of the brand kit |
+| Brand | colours, fonts, logo, texts and the smallest text size come from one file, `brand/brand.json`. The logo is a sign with the name beside it, or a picture with the name in it. Films for other brands take a kit from `brands/` |
+| Scenes | one small function `draw(t, k)` each: it draws second `t` with the drawing kit `k`. The same second always gives the same picture, forwards, backwards, in the studio, in the MP4 and on the page. On the page the free texts are left out of the picture, because they stand beside it as normal text |
 | The same twice | the same film exported twice on one computer gives the same file, byte for byte, up to about 12 Mbit/s |
 
-**Places it knows**, with the edges that each app covers: `instagram-reel`, `instagram-reel-ad`, `instagram-story`, `facebook-reel`, `tiktok`, `tiktok-ad`, `youtube-short`, `linkedin-feed-tall`, `phone-feeds` (all of them at once), `linkedin-feed-wide`, `youtube`, `youtube-ad`, `website`, `presentation`, `trade-fair`.
+**Places it knows**, with the edges of the picture that have to stay free there: `instagram-reel`, `instagram-reel-ad`, `instagram-story`, `facebook-reel`, `tiktok`, `tiktok-ad`, `youtube-short`, `linkedin-feed-tall`, `phone-feeds` (all of them at once), `linkedin-feed-wide`, `youtube`, `youtube-ad`, `website`, `presentation`, `trade-fair`.
+
+The edges of seven places come from pages of the platforms, those of the other eight are our own estimate: `sourceType` in `studio/places.json` says which.
 
 ### Drawing
 
 - **Texts** that fit themselves into their width, are typed letter by letter, or follow the voice word by word
 - **Cards, photos, sequences of pictures, icons, lines, frames, light, a finger that taps**, single or moved together like a camera
-- **Real screens of your product**: the studio opens a page, clicks and types as you describe, and photographs it in high resolution. It measures where every word stands, so that a scene can go close to "3 months" by its name instead of by guessed numbers
+- **Real screens of your product**: the studio opens a page, clicks and types as you describe, and photographs it in high resolution. It measures where every word stands, so that a scene can move in on a word, for example "3 months", without guessing its place
 - **Movements** with four characters: `pop`, `rise`, `spring`, `calm`. Each hangs on a word of the voice or on a second, and can be moved by hand in both formats
 - **24 icons** of its own: mail doc book table search house server check cross plus arrow down lock shield chat user clock chart folder phone play gear cursor link
 - **Ready-made scenes** to start from: `hook`, `ask`, `zoom`, `steps`, `compare`, `callouts`, `turn`, `end`
@@ -34,36 +37,37 @@ Version 1.0.0. A test compares the lists in this file with the code, so they sta
 ### Voice and sound
 
 - Voices run on the computer (Piper): Thorsten for German, LJ Speech for English. The studio keeps the second of every word, and movements can follow it
-- A spelling of its own for words that the voice reads wrong, and a speed for each line. The answer of `voice` names the sounds that it reads, because an assistant cannot hear
+- A spelling of its own for words that the voice reads wrong, and a speed for each line. The answer of `voice` writes down the sounds that were spoken. So an assistant, who cannot hear, still finds a word that is read wrong
 - Music is built from layers for each scene: `tick`, `kick`, `half`, `clap`, `hat`, `hat16`, `bass`, `drive`, `arp`, `pad`, `bell`, on chords and a tempo that you choose
 - Effects: `hit`, `impact`, `whoosh`, `riser`, `pop`, `clack`, `shutter`, `type`, `tick`, `bell`, with loudness, side and pitch
 - Music makes room for the voice by itself. `sound` says in numbers how far the voice stands above it, line by line
 
 ## The ten checks of a film
 
-A draft with a red check cannot be approved. Each finding names the second, what is wrong, and the smallest change that helps.
+A draft with a red check cannot be approved. Each finding names the second (or the whole film), what is wrong, and the smallest change that helps.
 
 | | Check | It measures |
 |---|---|---|
 | 1 | `start` | something large within 2 seconds, the product when the plan says so |
-| 2 | `beat` | scenes change on the beat, and nothing jumps by a hair |
-| 3 | `pace` | something new at least every 1.2 seconds, no long standstill |
-| 4 | `read` | every text rests long enough to be read |
+| 2 | `beat` | scenes change on the beat, and nothing shifts by a few pixels at a cut |
+| 3 | `pace` | something new at least every 1.2 seconds, except in marked reading times and on the last picture. No long standstill |
+| 4 | `read` | every headline, note and button rests long enough to be read |
 | 5 | `kit` | only colours and fonts of the brand kit, no text below its smallest size |
 | 6 | `loud` | -14 LUFS, no clipping |
 | 7 | `order` | the same second gives the same picture, whatever was drawn before |
 | 8 | `safe` | nothing cut off, covered, too close, or under the buttons of the app. Spoken words can be read in a silent feed |
-| 9 | `still` | the film looks like the stills that a person has approved |
-| 10 | `facts` | every text, every spoken line and every photo with words names its source |
+| 9 | `still` | the film looks like the stills that a person has approved, in its main language |
+| 10 | `facts` | every text, every spoken line and every photo with words names its source, or says that it claims nothing. An address of the sample brand is red in the film of another one |
 
-After that a second assistant looks at pictures and brief only, never at the code, and lists what a stranger would call careless.
+After that a second assistant gets the pictures, the texts, the brief and the facts, but not the code, and lists what a stranger would call careless.
 
 ## The product page
 
 - A finished folder that any web host serves from any address: no server program, no requests to other hosts, no cookies, no counters
 - The scenes of the film move with the scroll position. The words beside them are normal text of the page
 - Kinds of sections: `hero`, `scenes`, `film`, `text`, `questions`, `call`, `part`
-- Parts from 21st.dev, one at a time, only with a free licence (MIT, MIT-0, Apache-2.0). Author and licence are shown on the page "Lizenzen"
+- Parts from 21st.dev, one at a time, only with a free licence (MIT, MIT-0, Apache-2.0). Author and licence are shown on a page of their own, "Lizenzen" in German and "Licences" in English
+- The whole film with sound and subtitles: the one that a person has approved, or a draft as long as you work ahead
 - Calm mode for people who have switched off movement in their system, and everything can be reached with the keyboard
 - Eight checks of its own: facts, links, calm loading, order, narrow windows, texts that lie on the film, access and weight
 
@@ -71,7 +75,10 @@ After that a second assistant looks at pictures and brief only, never at the cod
 
 - Watch and hear the film in both formats, scene by scene or picture by picture
 - Drag things in the picture or in the timeline, change numbers, texts, spoken lines, colours and music. Every change stands in the files and in the log at once, and can be undone
+- Show over the picture what the app covers, for each place
 - Read the finding of a check and jump to its second
+- See who has changed what, sorted by twelve kinds of work. Or read what happens in the film second by second, and jump there with a click
+- Open a line of code in VS Code with a click
 - Write a note, which the assistant reads first the next time
 - Approve plan, stills, film and page with a PIN. Each approval is signed, and it stops counting as soon as something that belongs to it changes
 - On a phone in the same Wi-Fi: watch, listen, write notes, approve
@@ -92,7 +99,7 @@ The same ones on the command line and as tools of the server `studio` in both as
 | `stills` | draw one still for each scene and format | yes |
 | `shoot` | photograph real screens of the product | yes |
 | `check` | run the checks without an export | yes |
-| `export` | make the MP4 as a draft and run the ten checks on exactly this file | yes |
+| `export` | make the MP4 as a draft and run the ten checks on it | yes |
 | `review` | make the folder for the second pair of eyes, and keep its answer | yes |
 | `site` | write, build, look at and check the product page | yes |
 | `part` | take one part from 21st.dev into the page | yes |
@@ -106,9 +113,9 @@ The same ones on the command line and as tools of the server `studio` in both as
 ## What keeps both assistants at the same level
 
 - **One set of files.** Rules, two skills with their guides, one reviewer, one guard and one tool server. Both read them from the same place, and a test compares what each of them gets
-- **The studio leads.** Every answer ends with the next step, every refusal with the one thing that helps
+- **The studio leads.** An answer ends with the next step, a refusal with the one thing that helps
 - **The guard** stops changes by hand to files that only the studio writes, and lets the studio run without a question. `setup`, `phone` and a photo of a page that is not on this computer ask the person every time
-- **The checks measure the finished file**, not what the assistant says about it
+- **The checks measure the film itself**, not what the assistant says about it: its pictures, drawn again from the same scenes ten times a second, and the sound of the finished file
 - **Approvals belong to a person.** There is no command for them, in neither assistant
 
 ## What it does not do

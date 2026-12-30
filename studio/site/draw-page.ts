@@ -13,7 +13,7 @@ export interface Drawing {
   open(o: { film: Film; scenes: Record<string, string> }): Promise<Answer<true>>;
   shot(s: Shot): Promise<Answer<string>>;                                         // base64
   still(o: { format: Format; t: number; width: number }): Promise<Answer<string>>;
-  see(format: Format, t: number): Promise<Answer<Seen>>;
+  see(format: Format, t: number, film?: boolean): Promise<Answer<Seen>>;
   ground(format: Format, t: number): Promise<Answer<string>>;
   same(format: Format, a: number, b: number): Promise<Answer<boolean>>;
   needs(scenes: string[], what?: 'words'): Promise<Answer<string[]>>;
@@ -49,7 +49,7 @@ const drawing: Drawing = {
     return base64(canvas, 'webp', .82);
   }),
   /** Boxes count in pixels of the full picture, whatever size the canvas has. So a small one does, and it is ten times as fast. */
-  see: answer((format: Format, t: number) => { const { w, h } = SIZE[format]; set(format, w / 5, h / 5); return player!.see(t); }),
+  see: answer((format: Format, t: number, film?: boolean) => { const { w, h } = SIZE[format]; set(format, w / 5, h / 5, {}, film); return player!.see(t); }),
   /** The colour at the edge of the picture, where the page goes on. */
   ground: answer((format: Format, t: number) => {
     const { w, h } = SIZE[format], c = canvas.getContext('2d')!; set(format, w / 4, h / 4); player!.seek(t);

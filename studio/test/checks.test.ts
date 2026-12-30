@@ -1036,6 +1036,13 @@ describe('checks: the rules in detail', () => {
       writeFileSync(file(r, 'page.json'), '{ "title": '); const broken = at(r); assert.equal(broken.items.length, 3); names({ items: gather(broken.items) }, /^The file page\.json is not valid JSON, line 1/, /Repair it/);
     });
 
+    it('the address of the sample brand is none for another brand', async () => {
+      const r = await film(), own = join(r.root, 'brand', 'brand.json'), at = () => facts(p(r), mini, look(mini, t => ({ texts: t >= 2 ? [text('mustermarke.example', { id: 'brand.url' })] : [] })));
+      change<{ id: string }>(own, k => { k.id = 'own'; }); writeFileSync(file(r, 'brief.md'), readFile(file(r, 'brief.md')).replace('brand: muster', 'brand: own')); mkdirSync(join(r.root, 'brands'), { recursive: true }); writeFileSync(join(r.root, 'brands', 'muster.json'), readFile(own)); fine(at());
+      change<{ name: string }>(own, k => { k.name = 'Wir'; }); const x = at(); assert.equal(x.found, 'the address of the sample brand'); names({ items: gather(x.items) }, /^2\.0 s: the address "[^"]+" is the one of the sample brand\./, /brand\/brand\.json: copy\.url\./);
+      change<{ copy: { url: string } }>(own, k => { k.copy.url = 'wir.example'; }); fine(at());
+    });
+
     it('words in a photo are said by the film as well', async () => {
       const words = ['Lokal', 'Offenes Sprachmodell', 'Drei', 'Vier', 'Fünf'].map(text => ({ text, at: [] })), photo = (id: string, o: object) => ({ id, file: 'screen.png', w: 900, h: 560, source: 'a photo', words, ...o });
       const r = await film(r => change<{ assets: object[] }>(file(r, 'assets', 'assets.json'), a => { a.assets.push(photo('good', { fact: ['F1', 'F2'] }), photo('nothing', { fact: 'none' }), photo('silent', {}), photo('wrong', { fact: ['F1', 'F9'] }), photo('unused', {}), photo('part', {})); }));

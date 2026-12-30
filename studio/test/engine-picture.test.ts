@@ -435,6 +435,26 @@ describe('engine in the browser', { concurrency: 3 }, () => {
     await q.done();
   });
 
+  it('a mark of any shape stands whole in the middle of its square', async () => {
+    const q = await makeRoot(), file = join(q.root, 'brand', 'logo', 'mark.svg'), drawn = async (w: number, h: number): Promise<number[]> => {
+      writeFileSync(file, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#1450e5"/></svg>`); scene(q, 's01', 'k.bg(k.color.paper); k.logo({ x: 300, y: 500 }, 120);');
+      const { seen, p } = await stage('tall', async s => ({ seen: await s.see(1), p: readPng(await s.png(1)) }), { root: q.root, width: 1080 }), left = Math.round(seen.things[0]!.box[0]); let l = 999, u = 999, r = 0, b = 0;
+      for (let y = 400; y < 600; y++) for (let x = left - 40; x < left + 130; x++) if (hex(p.at(x, y)) === '#1450e5') { l = Math.min(l, x); u = Math.min(u, y); r = Math.max(r, x + 1); b = Math.max(b, y + 1); }
+      return [l - left, u - 440, r - left, b - 440].map(Math.round);
+    };
+    const near = (a: number[], b: number[], what: string) => { assert.ok(a.every((x, i) => Math.abs(x - b[i]!) <= 1), `${what}: ${a.join(' ')} instead of ${b.join(' ')}`); };
+    near(await drawn(100, 100), [0, 0, 120, 120], 'square'); near(await drawn(60, 120), [30, 0, 90, 120], 'tall'); near(await drawn(200, 100), [0, 30, 120, 90], 'wide'); await q.done();
+  });
+
+  it('a logo that has the name in it is drawn alone and large enough', async () => {
+    const q = await makeRoot(), box = async (w: number, h: number): Promise<number[]> => {
+      writeFileSync(join(q.root, 'brand', 'logo', 'mark.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#1450e5"/></svg>`); scene(q, 's01', 'k.bg(k.color.paper); k.logo({ x: 500, y: 500 }, 120);');
+      const { seen, p } = await stage('tall', async s => ({ seen: await s.see(1), p: readPng(await s.png(1)) }), { root: q.root, width: 1080 }), b = seen.things[0]!.box; assert.deepEqual(seen.fonts, [], 'no name is written beside it'); assert.equal(hex(p.at(Math.round(b[0]) + 3, 500)), '#1450e5'); assert.equal(hex(p.at(Math.round(b[2]) - 3, 500)), '#1450e5'); return b.map(Math.round);
+    };
+    change<{ logo: { wordmark: object } }>(join(q.root, 'brand', 'brand.json'), b => { b.logo.wordmark = { primary: '', secondary: '' }; });
+    assert.deepEqual([await box(600, 120), await box(100, 100)], [[308, 462, 692, 538], [440, 440, 560, 560]]); await q.done();
+  });
+
   it('on a page the scene runs from its first to its last moment', async () => {
     const p = readProject(r.root, 'mini'), web = await startVite(r.root), browser = await openBrowser();
     try {

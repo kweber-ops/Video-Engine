@@ -24,13 +24,13 @@ const isEmpty = (v: unknown): boolean => isThing(v) && !Object.keys(v).length;
 
 // ---- what may stand in the two files
 
-type Shape = 'number' | 'text' | 'id' | 'lang' | { list: Shape } | { langs: Shape } | { items: Fields } | { fields: Fields };
+type Shape = 'number' | 'text' | 'id' | 'lang' | { list: Shape } | { langs: Shape } | { items: Fields } | { fields: Fields; usual?: Thing };
 type Fields = Record<string, Shape | { maybe: Shape }>;
 /** Every field of T. A field that is new in types.ts has to be named here as well, or this does not compile. */
 const all = <T>(f: { [K in keyof T]-?: undefined extends T[K] ? { maybe: Shape } : Shape }): Fields => f;
 const maybe = (shape: Shape) => ({ maybe: shape });
 
-const PLACE: Shape = { fields: all<Place>({ x: 'number', y: 'number', s: 'number', r: 'number', o: 'number' }) };
+const PLACE: Shape = { fields: all<Place>({ x: 'number', y: 'number', s: 'number', r: 'number', o: 'number' }), usual: { s: 1, r: 0, o: 1 } };
 const TIMED = { cue: maybe('text'), off: maybe('number'), t: maybe('number') };
 const SCRIPT = all<Omit<Script, 'version'>>({
   title: 'text', lang: 'lang', languages: { list: 'lang' }, bpm: 'number', duration: 'number', productBy: 'number',
@@ -62,21 +62,22 @@ const unknown = (at: string, name: unknown, possible: string[]) => wrong(at, `th
 /** The names in a list. If the wrong name belongs to a scene, only those of this scene. */
 const idsOf = (list: { id: string }[], name = ''): string[] => { const ids = list.map(x => x.id), near = ids.filter(id => id.split('.')[0] === name.split('.')[0]); return near.length ? near : ids; };
 
-/** A checked copy of a value, with its fields in the usual order. */
-function take(v: unknown, s: Shape, at: string, langs: string[]): unknown {
+/** A checked copy of a value, with its fields in the usual order. A new entry gets the usual values where it says nothing. In one that is there already nothing changes unnoticed. */
+function take(v: unknown, s: Shape, at: string, langs: string[], fresh = false): unknown {
   if (s === 'number') { if (typeof v === 'number' && Number.isFinite(v)) return v; throw wrong(at, `${brief(v)} is no number.`); }
   if (s === 'text') { if (typeof v === 'string') return v; throw wrong(at, `${brief(v)} is no text.`); }
   if (s === 'id') { if (typeof v === 'string' && /^[a-z][\w.-]*$/i.test(v)) return v; throw wrong(at, `${brief(v)} is no id. Use letters, digits, dots and hyphens, for example "s01.screen".`); }
   if (s === 'lang') { if (typeof v === 'string' && /^[a-z]{2,3}(-[a-z\d]{2,8})?$/i.test(v)) return v; throw wrong(at, `${brief(v)} is no language. Use the short form, for example "de".`); }
-  if ('list' in s) { if (Array.isArray(v)) return v.map((x, i) => take(x, s.list, `${at}/${i + 1}`, langs)); throw wrong(at, `${brief(v)} is no list.`); }
+  if ('list' in s) { if (Array.isArray(v)) return v.map((x, i) => take(x, s.list, `${at}/${i + 1}`, langs, fresh)); throw wrong(at, `${brief(v)} is no list.`); }
   const fields = fieldsOf(s, langs)!, names = Object.keys(fields);
   if (!isThing(v)) throw wrong(at, `${brief(v)} does not fit here. This needs ${names.join(', ')}.`);
-  const strange = Object.keys(v).find(k => !names.includes(k));
+  if (fresh && 'usual' in s) v = { ...s.usual, ...v };
+  const strange = Object.keys(v as Thing).find(k => !names.includes(k));
   if (strange !== undefined) throw unknown(at, strange, names);
-  const out: Thing = {};
+  const out: Thing = {}, given = v as Thing;
   for (const k of names) {
     const f = fields[k]!, optional = typeof f === 'object' && 'maybe' in f;
-    if (v[k] !== undefined && !(optional && v[k] === null)) out[k] = take(v[k], optional ? f.maybe : f, `${at}/${k}`, langs);
+    if (given[k] !== undefined && !(optional && given[k] === null)) out[k] = take(given[k], optional ? f.maybe : f, `${at}/${k}`, langs, fresh);
     else if (!optional) throw wrong(at, `"${k}" is missing.`);
     if (optional && isEmpty(out[k])) delete out[k];
   }
@@ -131,7 +132,7 @@ function change(file: Thing, op: Op, langs: string[]): Done | null {
   const { shape, holder, key, entry } = spot, items = itemsOf(shape), inList = Array.isArray(holder);
   if (op.do === 'add') {
     if (!items) throw wrong(at, `"add" needs one of the lists ${Object.keys(FILM).filter(k => itemsOf(FILM[k] as Shape)).join(', ')} and music/sections.`);
-    const list = holder[key] as { id: string }[], item = take(op.item, { fields: items }, at, langs) as { id: string }, i = op.before == null ? list.length : list.findIndex(x => x.id === op.before);
+    const list = holder[key] as { id: string }[], item = take(op.item, { fields: items }, at, langs, true) as { id: string }, i = op.before == null ? list.length : list.findIndex(x => x.id === op.before);
     if (list.some(x => x.id === item.id)) throw wrong(at, `there is already a "${item.id}".`);
     if (i < 0) throw unknown(at, op.before, idsOf(list, String(op.before)));
     list.splice(i, 0, item);

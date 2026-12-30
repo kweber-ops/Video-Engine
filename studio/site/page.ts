@@ -3,8 +3,9 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { Format, Lang, Problem } from '../engine/types.ts';
+import { brandFile, sampleHost, sampleIn } from '../project/brand.ts';
 import { readJson } from '../project/json.ts';
-import { StudioError } from '../project/paths.ts';
+import { StudioError, toUrlPath } from '../project/paths.ts';
 import type { Project } from '../project/read.ts';
 import { partFile, partIssues } from './part.ts';
 import { AS_HTML } from './reach.ts';
@@ -97,10 +98,12 @@ export function pageProblems(p: Project, page: Page): Problem[] {
 
   // ---- every text says where it comes from
   for (const { text, fact, section } of textsOf(page)) {
-    const where = section ? `section "${section}"` : 'title and description', brand = fact?.startsWith('brand.') ? p.brand.texts[fact.slice(6) as keyof typeof p.brand.texts] : undefined;
+    const where = section ? `section "${section}"` : 'title and description', brand = fact?.startsWith('brand.') ? { ...p.brand.texts, ...p.brand.textsIn[page.lang] }[fact.slice(6) as keyof typeof p.brand.texts] : undefined;
     if (brand && !text.replace(/\s+/g, ' ').includes(brand)) add('fact-unknown', where, `"${text}" names the text "${fact}" of the brand kit, but that says "${brand}". Take exactly this text, or name another fact.`);
     else if (!brand && fact !== 'none' && !p.facts.some(f => f.id === fact)) add('fact-unknown', where, `"${text}" names ${fact ? `the fact ${fact}, which is not in facts.md. Add it there with its source` : 'no fact. Name the one it comes from'}, or write "none" if the text claims nothing.`);
   }
+  const old = sampleIn(p.root, p.brand, page.lang), left = [...new Set(textsOf(page).flatMap(({ fact }) => (fact?.startsWith('brand.') ? [fact.slice(6)] : [])))].filter(x => old.has(x)), texts = { ...p.brand.texts, ...p.brand.textsIn[page.lang] };
+  if (left.length) add('brand-sample', '', `The page still shows the sample brand: ${left.map(x => `"${texts[x as 'cta']}"`).join(', ')}. Write your own into ${toUrlPath(p.root, brandFile(p.root, p.brand.id))} (${left.map(x => old.get(x)).join(', ')}) and into the page.`, 'warn');
 
   // ---- sections
   const ids = page.sections.map(s => s.id), scenes = p.script.scenes.map(s => s.id), anchors = new Set(anchorsOf(page));
@@ -138,6 +141,8 @@ export function pageProblems(p: Project, page: Page): Problem[] {
   for (const [label, to, where] of links) {
     if (to.startsWith('#') ? !anchors.has(to.slice(1)) : !/^(https:\/\/[^\s/]+\.[^\s/]+|mailto:[^\s@]+@|tel:\+?\d)/.test(to)) add('link-dead', where, `"${label}" leads to "${to}". ${to.startsWith('#') ? `There is no such section. Possible are ${[...anchors].map(x => `#${x}`).join(', ')}.` : 'An address begins with https://, mailto: or tel:, a section of this page with "#".'}`);
   }
+  const host = sampleHost(p.root, p.brand);
+  for (const [label, to, where] of links) if (host && to.includes(`//${host}`)) add('link-sample', where, `"${label}" leads to ${to}, an address of the sample brand.`, 'warn');
   if (steps.size > 1) add('two-steps', '', `The page asks for ${steps.size} different steps: ${[...steps.keys()].map(x => `"${x}"`).join(', ')}. One step, named the same everywhere, is easier to take.`, 'warn');
   const open = page.lang === 'de' ? [['Impressum', /impressum/i], ['Datenschutz', /datenschutz/i]] as const : [['the legal notice', /imprint|legal/i], ['privacy', /privacy/i]] as const, no = open.filter(([, r]) => !page.legal.some(x => r.test(x.label))).map(([n]) => n);
   if (no.length) add('legal-missing', '"legal"', `The page has no link to ${no.join(' and ')}. A company's page needs both before it goes online. Ask the person for the addresses, do not guess them.`, 'warn');

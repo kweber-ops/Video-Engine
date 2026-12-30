@@ -58,7 +58,7 @@ async function styleOf(p: Project, raw: RawKit, d: Draw, store: Store): Promise<
     const f = fonts[job], { size, ascent, descent } = await d.metrics(f.family, weight), pc = (n: number): string => `${(n * 100).toFixed(2)}%`;
     f.files.forEach((x, i) => {
       const url = store(f.family, extname(x.url), kitFile(p, x.url)); if (!i && job !== 'logo') preload.push(url);
-      faces.push(`@font-face{font-family:"${f.family}";src:url(${url}) format("woff2");font-weight:${x.weight};font-display:swap}`);
+      faces.push(`@font-face{font-family:"${f.family}";src:url(${url}) format("${({ '.ttf': 'truetype', '.otf': 'opentype', '.woff': 'woff' } as Record<string, string>)[extname(url)] ?? 'woff2'}");font-weight:${x.weight};font-display:swap}`);
     });
     // Until the typeface is there, Arial stands in and takes exactly the same room, so nothing jumps.
     faces.push(`@font-face{font-family:"${f.family} Arial";src:local("Arial"),local("ArialMT"),local("Liberation Sans"),local("Arimo");size-adjust:${pc(size)};ascent-override:${pc(ascent)};descent-override:${pc(descent)};line-gap-override:0%}`);
@@ -162,7 +162,7 @@ async function videoOf(p: Project, page: Page, film: Film, d: Draw, store: Store
 
 const LABELS: Record<string, string> = { File: 'Datei', Source: 'Quelle', Author: 'Urheber', Licence: 'Lizenz', Changes: 'Änderungen' };
 /** THIRD_PARTY.md as the page shows it: one entry for each "## " with its "- Name: value" rows. */
-function papersOf(p: Project, page: Page, store: Store): Pick<SiteData, 'papers' | 'licences'> {
+function papersOf(p: Project, page: Page, store: Store, notes: string[]): Pick<SiteData, 'papers' | 'licences'> {
   const file = join(p.dir, 'THIRD_PARTY.md'), text = existsSync(file) ? readFileSync(file, 'utf8') : '', label = (x: string): string => (page.lang === 'de' ? LABELS[x] ?? x : x);
   const papers: Paper[] = text.split(/^## /m).slice(1).map(entry => ({
     title: entry.split(/\r?\n/)[0]!.trim(),
@@ -171,9 +171,9 @@ function papersOf(p: Project, page: Page, store: Store): Pick<SiteData, 'papers'
       return { label: label(name!), ...(link ? { text: link[1]!, url: link[2] ?? link[1]! } : { text: value!.replace(/`/g, '').trim() }) };
     }),
   }));
-  for (const { family, files } of Object.values(p.brand.fonts)) {
+  for (const { family, files } of new Map(Object.values(p.brand.fonts).map(f => [f.family, f])).values()) {
     const dir = files[0] ? dirname(files[0].url) : '', own = dir && readdirSync(dir).find(f => /\.txt$/i.test(f) && f.toLowerCase().includes(family.toLowerCase().replace(/\s/g, '')));
-    if (!own) continue;
+    if (!own) { notes.push(`The page does not name the licence of the font "${family}". If it has a free one, for example the SIL Open Font License, put its text beside the font as OFL-${family.replace(/\s/g, '')}.txt.`); continue; }
     const words = kitFile(p, join(dir, own)).toString('utf8'), [holder] = /^Copyright.*$/m.exec(words) ?? [];
     papers.push({ title: family, rows: [...(holder ? [{ label: 'Copyright', text: holder.replace(/^Copyright\s*/, '').replace(/\s*\(https?:.*$/, '') }] : []), { label: label('Licence'), text: /SIL OPEN FONT LICENSE/i.test(words) ? 'SIL Open Font License' : own, url: store(own.replace(/\.txt$/i, ''), '.txt', words) }] });
   }
@@ -193,7 +193,7 @@ export async function prepare(p: Project, plan: Page, d: Draw, o: { media: strin
   const page = JSON.parse(JSON.stringify(plan), (key, x: unknown) => (key === 'text' && typeof x === 'string' ? x.replace(NUMBER, '\u00a0') : x)) as Page;
   const store = storeIn(o.media), film = filmFor(p, page.lang), raw = readJson<RawKit>(brandFile(p.root, p.brief.brand)), says = wordsFor(page.lang), blocks: Block[] = [], notes: string[] = [], order = p.script.scenes.map(s => s.id), b = p.brand;
   const video = page.sections.some(s => s.kind === 'film') ? await videoOf(p, page, film, d, store, o.ahead) : null, left = video ? null : page.sections.find(s => s.kind === 'film');
-  if (left) notes.push(`The section "${left.id}" is left out: there is no finished film in "${page.lang}" yet. It comes in with the next build after the film is approved, or now from the last draft: npx studio export ${p.film}, then build with --ahead.`);
+  if (left) notes.push(`The section "${left.id}" is left out: there is no finished film in "${page.lang}" yet. It comes in with the next build after the film is approved, or now from the last draft: npx studio export ${p.film} --ahead, then build with --ahead.`);
   const open = <T extends { to: string }>(list: T[] = []): T[] => list.filter(x => !left || x.to !== `#${left.id}`), pictures = new Map<string, { src: string; width: number; height: number }>();
   /** Props of a part: texts become plain, 'asset:mails' becomes a picture. */
   const plain = async (v: unknown): Promise<unknown> => {
@@ -234,7 +234,7 @@ export async function prepare(p: Project, plan: Page, d: Draw, o: { media: strin
     data: {
       lang: page.lang, title: page.title.text, description: page.description.text, ...(page.url ? { url: page.url } : {}), icon: logo(raw.logo.appIcon ? join(dirname(brandFile(p.root, p.brief.brand)), raw.logo.appIcon) : b.logo.mark), ...(image ? { image } : {}), css, preload,
       logo: { mark: logo(b.logo.mark), onDark: logo(b.logo.markOnDark), words: b.logo.words }, name: raw.legalName ?? b.name, home, nav: open(page.nav).filter(x => !x.to.startsWith('#') || names.has(x.to.slice(1))), legal: page.legal, blocks,
-      says: { ...says, length: says.length.replace('%', String(Math.round(film.duration))) }, ...papersOf(p, page, store),
+      says: { ...says, length: says.length.replace('%', String(Math.round(film.duration))) }, ...papersOf(p, page, store, notes),
     },
   };
 }

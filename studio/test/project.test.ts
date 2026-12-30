@@ -4,7 +4,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { after, before, describe, it, test } from 'node:test';
 import type { Edit, Script, Timing } from '../engine/types.ts';
-import { houseBrand, readBrand } from '../project/brand.ts';
+import { houseBrand, leftOver, readBrand } from '../project/brand.ts';
 import { toText } from '../project/json.ts';
 import { filmFor } from '../project/film.ts';
 import { newFilm } from '../project/new.ts';
@@ -402,6 +402,39 @@ describe('project: brand kits', () => {
     refused(k => { k.logo.appIcon = '../brand/logo/nope.svg'; }, /do not exist: brand\/logo\/nope\.svg\.$/, how);
     assert.throws(() => newFilm(r.root, 'kundenfilm', { brand: 'kunde' }), (e: StudioError) => e.code === 'bad-brand'); assert.ok(!existsSync(filmDir(r.root, 'kundenfilm')), 'and there is no half film');
     assert.throws(() => readBrand(r.root, 'neu'), (e: StudioError) => e.code === 'no-brand' && /^Copy brand\/brand\.json to brands\/neu\.json and change the values\. Paths in it count from brands\/: put the fonts and the logo there, or write \.\.\/brand\/fonts\/…/.test(e.fix!));
+  });
+
+  it('names each part of a kit that is missing, before a film is drawn with it', () => {
+    type Full = { rules: { safeAreaPx?: unknown; maxWordsPerLine?: unknown }; motion: Record<string, unknown>; logo: { wordmark?: unknown } }; const without = (edit: (k: Full) => void, message: RegExp, fix: RegExp) => { refused(k => { edit(k as unknown as Full); }, message, fix); };
+    without(k => { delete k.rules.maxWordsPerLine; }, /^"maxWordsPerLine" in the brand kit "kunde" is "missing"\./, /^$/); without(k => { k.rules.safeAreaPx = { x: '120px', y: 100 }; }, /^"safeAreaPx\.x" in the brand kit "kunde" is "120px"\. Write it under "rules" as a number/, /^$/); without(k => { delete k.rules.safeAreaPx; }, /^"safeAreaPx\.x" .* is "missing"/, /^$/);
+    without(k => { delete k.motion['maxTransitionFrames']; }, /^"maxTransitionFrames" .* is "missing"\. Write it under "motion"/, /^$/); without(k => { k.motion['easing'] = 'ease-out'; }, /^"easing" .* Write four numbers under "motion", for example \[0\.16, 1, 0\.3, 1\]\.$/, /^$/);
+    without(k => { k.logo.wordmark = 'Kunde'; }, /^"wordmark" .* in two parts under "logo"/, /^$/); without(k => { k.logo.wordmark = { primary: 'Kunde', secondary: '' }; k.motion['easing'] = 0; }, /^"easing"/, /^$/);
+  });
+
+  it('tells which texts of the sample brand are left in a kit with another name', async () => {
+    const q = await makeRoot(), own = join(q.root, 'brand', 'brand.json'), text = readFile(own); mkdirSync(join(q.root, 'brands'), { recursive: true });
+    try {
+      assert.deepEqual(leftOver(q.root), [], 'without a file of the sample brand nobody can compare'); writeFileSync(join(q.root, 'brands', 'muster.json'), text); assert.deepEqual(leftOver(q.root), [], 'it is still the sample brand itself');
+      change<Kit & { name: string }>(own, k => { k.name = 'Wir'; }); const all = leftOver(q.root); assert.ok(all.includes('copy.cta') && all.includes('copy.url'), all.join(', ')); assert.ok(!all.includes('copy.language'), 'a language may be the same');
+      change<Kit & { copy: Record<string, string> }>(own, k => { for (const x of all.filter(x => x.startsWith('copy.'))) k.copy[x.slice(5)] = 'ganz anders'; }); assert.ok(leftOver(q.root).every(x => !x.startsWith('copy.')));
+    } finally { await q.done(); }
+  });
+
+  it('a kit in English takes its own texts, and a film says what it still has from the sample brand', async () => {
+    const q = await makeRoot(), own = join(q.root, 'brand', 'brand.json'), told = () => problems(readProject(q.root, 'mini')).filter(x => x.code === 'brand-sample').map(x => [x.level, x.text]);
+    try {
+      change<Kit & { copyIn: object }>(own, k => { k.copyIn = { en: { cta: 'Book a free call', tagline: 'Ask instead' } }; }); mkdirSync(join(q.root, 'brands'), { recursive: true }); writeFileSync(join(q.root, 'brands', 'muster.json'), readFile(own));
+      change<Kit & { name: string; copy: Record<string, string> }>(own, k => { k.id = 'own'; k.name = 'Wir'; k.copy.language = 'en-GB'; k.copy.cta = 'Call us'; }); writeFileSync(join(q.dir, 'brief.md'), readFile(join(q.dir, 'brief.md')).replace('brand: muster', 'brand: own'));
+      const kit = readBrand(q.root, 'own'); assert.deepEqual([kit.lang, kit.texts.cta, kit.textsIn], ['en', 'Call us', {}], 'an old English text does not come before the own one'); assert.ok(!leftOver(q.root).some(x => x.startsWith('copyIn.en')), 'nobody sees it');
+      assert.deepEqual(told(), [], 'no scene shows any of them'); writeFileSync(join(q.dir, 'scenes', 's02.js'), readFile(join(q.dir, 'scenes', 's02.js')).replace("    k.type('ask',", "    k.type('brand.url', { x: k.W / 2, y: k.H - 150 }); k.type('brand.cta', { x: k.W / 2, y: k.H - 350 });\n    k.type('ask',"));
+      assert.deepEqual(told(), [['warn', `The film still shows the sample brand: "${kit.texts.url}". Write your own into brand/brand.json: copy.url.`]]);
+      change<Kit & { copy: Record<string, string> }>(own, k => { k.copy.url = 'wir.example'; }); assert.deepEqual(told(), []);
+    } finally { await q.done(); }
+  });
+
+  it('a new film speaks the language of its brand kit', () => {
+    make(k => { (k as unknown as { copy: { language: string } }).copy.language = 'en-GB'; }); newFilm(r.root, 'english', { brand: 'kunde' }); assert.deepEqual(readProject(r.root, 'english').script.languages, ['en']);
+    newFilm(r.root, 'deutsch', { brand: 'kunde', lang: ['de'] }); assert.deepEqual(readProject(r.root, 'deutsch').script.languages, ['de']); make(k => { (k as unknown as { copy: { language: string } }).copy.language = 'fr-FR'; }); newFilm(r.root, 'andere', { brand: 'kunde' }); assert.deepEqual(readProject(r.root, 'andere').script.languages, ['de'], 'there is no voice for that one');
   });
 
   it('a film whose brief names no brand gets the kit in brand/, whatever its name is', async () => {

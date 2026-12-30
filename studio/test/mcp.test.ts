@@ -66,7 +66,7 @@ describe('mcp: the tools', { timeout: 600_000 }, () => {
         }
         const about = client.getInstructions(); assert.ok(about && about.length < 2000, `${about?.length} characters`); assert.match(about, /show/); assert.match(about, /person approves/);
         // The answers name them as well, and then somebody looks for a tool that is not there.
-        assert.match(about, new RegExp(`${COMMANDS.filter(c => !c.tool && !['mcp', 'help'].includes(c.name)).map(c => c.name).join(', ').replace(/, (\w+)$/, ' and $1')} are no tools`));
+        assert.match(about, new RegExp(`${COMMANDS.filter(c => !c.tool && c.name !== 'mcp').map(c => c.name).join(', ').replace(/, (\w+)$/, ' and $1')} are no tools`));
       } finally { await client.close(); }
     }
     for (const l of lists.slice(1)) assert.deepEqual(l, lists[0]);

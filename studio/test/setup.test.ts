@@ -17,7 +17,7 @@ import type { Part } from '../setup/doctor.ts';
 import { findPython, installPython, installVoice, pythonState, setup } from '../setup/setup.ts';
 import { findTool, forgetTools, pythonDir, run, voiceDir } from '../setup/tools.ts';
 import type { Voice } from '../voice/voices.ts';
-import { makeRoot, readFile, type TestRoot } from './helpers.ts';
+import { change, makeRoot, readFile, type TestRoot } from './helpers.ts';
 
 const POSIX = process.platform !== 'win32', before = { ...process.env }, made: TestRoot[] = [], ends: (() => unknown)[] = [];
 after(async () => { for (const end of ends) await end(); await Promise.all(made.map(r => r.done())); });
@@ -298,6 +298,24 @@ describe('the doctor', { concurrency: 2 }, () => {
     const r = await place(); writeFileSync(join(r.dir, 'script.json'), '{ broken'); rmSync(join(r.root, 'brand'), { recursive: true });
     const parts = await look(r.root, { STUDIO_HOME: r.home }), brand = parts.find(p => p.id === 'brand')!;
     assert.equal(brand.state, 'missing'); assert.ok(brand.fix); assert.ok(parts.some(p => p.id === 'voice-de') && !parts.some(p => p.id === 'voice-en'), 'without a readable film it looks for the German voice');
+  });
+
+  it('looks at every kit that a film names, and wants its sizes as numbers', async () => {
+    const r = await place(), own = join(r.root, 'brand', 'brand.json'), other = join(r.root, 'projects', 'other'), brief = join(other, 'brief.md'), kit = async (): Promise<Part> => (await look(r.root, { STUDIO_HOME: r.home })).find(p => p.id === 'brand')!;
+    assert.equal((await kit()).state, 'ok');
+    for (const [what, value] of [['minFontPxAt1080p', '56px'], ['minFontPxAt1080p', undefined], ['maxWordsPerLine', '8']] as const) {
+      const good = readFile(own), k = JSON.parse(good) as { rules: Record<string, unknown> }; k.rules[what] = value; writeFileSync(own, JSON.stringify(k));
+      const { state, detail } = await kit(); assert.equal(state, 'missing', what); assert.match(detail, new RegExp(`"${what}" in the brand kit .* is "${value ?? 'missing'}"\\. Write it under "rules" as a number without a unit`)); writeFileSync(own, good);
+    }
+    cpSync(r.dir, other, { recursive: true }); writeFileSync(brief, readFile(brief).replace(/^brand: .*\n/m, '').replace(/^---\n/, '---\nbrand: fremd\n'));
+    const named = await kit(); assert.equal(named.state, 'missing'); assert.match(named.detail, /There is no brand kit "fremd"/, 'this film cannot be read, and the reason is the kit');
+  });
+
+  it('a silent film needs no voice, and the last line ends with one full stop', async () => {
+    const r = await place(), script = join(r.dir, 'script.json'); change<{ languages: string[]; lines: unknown[]; texts: { text: Record<string, string> }[] }>(script, s => { s.languages = ['de', 'fr']; for (const x of s.texts) x.text.fr = x.text.de!; });
+    assert.ok((await look(r.root, { STUDIO_HOME: r.home })).some(p => p.id === 'voice-fr'), 'with spoken lines it asks for a voice');
+    change<{ lines: unknown[] }>(script, s => { s.lines = []; }); assert.ok(!(await look(r.root, { STUDIO_HOME: r.home })).some(p => p.id === 'voice-fr'));
+    rmSync(join(r.root, 'brand'), { recursive: true }); assert.doesNotMatch((await runCommand('doctor', {}, { root: r.root, who: 'you', say: quiet })).text, /\.\./);
   });
 
   it('one part per language, also if a film names a voice that does not exist', async () => {

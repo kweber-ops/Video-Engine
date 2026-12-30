@@ -296,12 +296,37 @@ describe('page.json', () => {
 
   it('the first page of a new film is complete', async () => {
     const r = await makeRoot(), facts = join(r.dir, 'facts.md'); writeFileSync(facts, `${readFile(facts)}- F3: Der Bildschirm sagt "Keine Daten an Dritte". | source: docs/facts.md, "Wissen & Daten"\n`);
+    // Only the second scene shows this note.
+    change<{ texts: { id: string; role: string; fact: string; text: object }[] }>(join(r.dir, 'script.json'), x => { x.texts.push({ id: 'demo', role: 'note', fact: 'none', text: { de: 'Demo mit Beispieldaten', en: 'Demo with sample data' } }); });
+    const second = join(r.dir, 'scenes', 's02.js'); writeFileSync(second, readFile(second).replace("    k.type('ask',", "    k.type('demo', { x: k.W / 2, y: k.H - 150 }, { size: 60, color: k.color.onNight });\n    k.type('ask',"));
     try {
       const p = readProject(r.root, 'mini'), at = await newPage(p), x = readPage(p); assert.equal(at, join(r.dir, 'page.json'));
+      assert.deepEqual(x.sections.flatMap(s => (s.kind === 'hero' || s.kind === 'scenes' ? [[s.kind, s.note && typeof s.note === 'object' ? s.note.text : undefined]] : [])), [['hero', undefined], ['scenes', 'Demo mit Beispieldaten']], 'a note stands only beside a scene that shows it');
       assert.deepEqual(pageProblems(p, x).filter(y => y.level === 'stop'), []); assert.deepEqual(x.sections.map(s => s.kind).slice(0, 2), ['hero', 'scenes']); assert.equal(x.sections.at(-1)!.kind, 'call');
       assert.ok(!x.sections.some(s => s.kind === 'film'), 'no film was exported, so the page does not promise one'); assert.ok(textsOf(x).every(t => t.fact === 'none' || p.facts.some(f => f.id === t.fact) || t.fact.startsWith('brand.')));
       for (const s of x.sections) if (s.kind === 'scenes') assert.ok(s.place?.tall && s.place.wide && s.beats.length && s.describe);
       assert.ok(textsOf(x).some(t => t.fact === 'F3' && t.text === 'Der Bildschirm sagt „Keine Daten an Dritte“.'), 'a fact that no scene tells is there, with the quotation marks of its language');
+    } finally { await r.done(); }
+  });
+
+  it('a page of another brand says what it still has from the sample brand', async () => {
+    const r = await makeRoot(), own = join(r.root, 'brand', 'brand.json'); type Own = { id: string; name: string; copy: Record<string, string> };
+    try {
+      change<Own>(own, k => { Object.assign(k.copy, { tagline: 'Fragen statt suchen.', ctaUrl: 'mustermarke.example/kontakt' }); }); mkdirSync(join(r.root, 'brands'), { recursive: true }); writeFileSync(join(r.root, 'brands', 'muster.json'), readFile(own));
+      change<Own>(own, k => { k.id = 'own'; k.name = 'Wir'; k.copy['url'] = 'wir.example'; }); writeFileSync(join(r.dir, 'brief.md'), readFile(join(r.dir, 'brief.md')).replace('brand: muster', 'brand: own'));
+      const p = readProject(r.root, 'mini'); await newPage(p); const x = readPage(p), of = (page: Page) => pageProblems(p, page).filter(y => /-sample$/.test(y.code)).map(y => [y.code, y.level, y.text]);
+      const to = x.sections.flatMap(s => ('actions' in s ? s.actions ?? [] : []).map(a => a.to)); assert.ok(to.length > 0 && to.every(a => a === 'https://wir.example'), to.join(', ')); assert.ok(!textsOf(x).some(t => /^brand\.(claim|tagline|ctaDetail)$/.test(t.fact)), 'what the sample brand says of itself is not taken'); assert.deepEqual(of(x), [['brand-sample', 'warn', `The page still shows the sample brand: "${p.brand.texts.cta}". Write your own into brand/brand.json (copy.cta) and into the page.`]]);
+      const hero = x.sections[0] as Section & { kind: 'hero' }; hero.actions![0]!.to = 'https://mustermarke.example/kontakt'; assert.deepEqual(of(x).at(-1), ['link-sample', 'warn', `"${p.brand.texts.cta}" leads to https://mustermarke.example/kontakt, an address of the sample brand.`]);
+    } finally { await r.done(); }
+  });
+
+  // The brand kit has its texts in each language, and the check of the page has to compare with the same one.
+  it('the first page of an English film can be built as it is, and its addresses are English', async () => {
+    const r = await makeRoot(), cta = 'Book a free call'; change<{ lang: string; languages: string[] }>(join(r.dir, 'script.json'), x => { x.lang = 'en'; x.languages = ['en', 'de']; }); change<{ copyIn: object }>(join(r.root, 'brand', 'brand.json'), b => { b.copyIn = { en: { cta } }; });
+    try {
+      const p = readProject(r.root, 'mini'); await newPage(p); const x = readPage(p), ids = x.sections.map(s => s.id); assert.deepEqual(pageProblems(p, x).filter(y => y.level === 'stop'), []);
+      assert.ok(ids.includes('how-it-works') && ids.includes('contact') && !ids.some(id => /^(ablauf|satz|mehr|kontakt)$/.test(id)), ids.join(', ')); assert.ok(x.nav!.length > 0); for (const l of x.nav!) assert.ok(ids.includes(l.to.slice(1)), l.to);
+      assert.ok(x.sections.some(s => 'actions' in s && s.actions?.some(a => a.label.text === cta)), 'the button is the English one of the brand kit');
     } finally { await r.done(); }
   });
 });
@@ -370,6 +395,18 @@ describe('the checks', () => {
       const list = await checkPage(film(), { only: [...ids] });
       assert.match(JSON.stringify(of(list, 'facts')), /teil.*Verträge & Listen.*parts\/toggle\.tsx/); assert.match(JSON.stringify(of(list, 'links')), /fehlt\.html/); assert.match(JSON.stringify(of(list, 'narrow')), /Zu breit/); assert.match(JSON.stringify(of(list, 'narrow')), /1920 x 1080 the word \\"Wartungsvertragsverwaltung\\" is \d+ px wide and has only 200 px/); assert.match(JSON.stringify(of(list, 'access')), /Zu breit.*1\.\d+:1|1\.\d+:1.*Zu breit/s); assert.match(JSON.stringify(of(list, 'access')), /fehlt\.webp/);
       assert.deepEqual(list.map(x => x.state), ['bad', 'bad', 'bad', 'bad']);
+    } finally { writeFileSync(html(), good); }
+  });
+
+  it('find a page that jumps, never rests, or has its headlines in disorder', async () => {
+    const good = readFileSync(html(), 'utf8'), run = () => checkPage(film(), { only: ['calm', 'order'] });
+    assert.deepEqual((await run()).map(x => [x.state, x.items]), [['ok', []], ['ok', []]], 'before, nothing was wrong');
+    try {
+      writeFileSync(html(), good.replace('</head>', '<style>@keyframes platz { from { height: 0 } to { height: 500px } } @keyframes dreh { to { rotate: 1turn } } body::before { content: ""; display: block; animation: platz .3s .3s both }</style></head>')
+        .replace('</main>', '<h1>Noch eine Hauptsache</h1><h4>Zu tief</h4><p style="animation: dreh 2s linear infinite">Dreht sich</p></main>'));
+      const list = await run(), calm = JSON.stringify(of(list, 'calm')), order = JSON.stringify(of(list, 'order')); assert.deepEqual(list.map(x => x.state), ['bad', 'bad']);
+      assert.match(calm, /1440 x 900 the page jumps while it loads: 0\.\d+, at most 0\.1 is good/); assert.match(calm, /390 x 844 the page jumps/); assert.match(calm, /\\"Dreht sich\\" moves all the time/);
+      assert.match(order, /The page has 2 main headlines \(h1\)/); assert.match(order, /\\"Zu tief\\" is a headline of level 4 right after one of level 1/);
     } finally { writeFileSync(html(), good); }
   });
 
@@ -462,8 +499,8 @@ describe('a page made of things from outside', () => {
   before(async () => {
     const first = await makeRoot(), root = join(dirname(first.root), 'Filme (1) [neu]'); renameSync(first.root, root); r = { ...first, root, dir: join(root, 'projects', 'mini') };
     // The kit of a customer that borrows the typefaces and the logo of the first one.
-    const up = (v: unknown): unknown => (typeof v === 'string' ? (/^(fonts|logo)\//.test(v) ? `../brand/${v}` : v) : Array.isArray(v) ? v.map(up) : typeof v === 'object' && v ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, up(x)])) : v), own = up(JSON.parse(readFile(join(root, 'brand', 'brand.json')))) as { id: string; fonts: { body: { family: string } }; shape?: object };
-    own.id = 'kunde'; own.fonts.body.family = 'Kunde Sans'; own.shape = { ...own.shape, cardRadiusPx: 7 }; mkdirSync(join(root, 'brands')); writeFileSync(join(root, 'brands', 'kunde.json'), JSON.stringify(own)); const brief = join(r.dir, 'brief.md'); writeFileSync(brief, readFile(brief).replace(/^brand: .*$/m, 'brand: kunde'));
+    const up = (v: unknown): unknown => (typeof v === 'string' ? (/^(fonts|logo)\//.test(v) ? `../brand/${v}` : v) : Array.isArray(v) ? v.map(up) : typeof v === 'object' && v ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, up(x)])) : v), own = up(JSON.parse(readFile(join(root, 'brand', 'brand.json')))) as { id: string; fonts: { body: { family: string } }; shape?: object; logo: object };
+    own.id = 'kunde'; own.fonts.body.family = 'Kunde Sans'; own.shape = { ...own.shape, cardRadiusPx: 7 }; const wide = '../brand/logo/wide.svg'; writeFileSync(join(root, 'brand', 'logo', 'wide.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 120"><rect width="600" height="120" fill="#1450e5"/></svg>'); own.logo = { ...own.logo, mark: wide, markOnDark: wide, wordmark: { primary: '', secondary: '' } }; mkdirSync(join(root, 'brands')); writeFileSync(join(root, 'brands', 'kunde.json'), JSON.stringify(own)); const brief = join(r.dir, 'brief.md'); writeFileSync(brief, readFile(brief).replace(/^brand: .*$/m, 'brand: kunde'));
 
     await newPage(p()); const parts = join(r.dir, 'site', 'parts'), title = { text: 'Umschalten', fact: 'none' }; mkdirSync(parts, { recursive: true });
     writeFileSync(join(parts, 'teil.tsx'), "import { Schalter } from './schalter';\nexport default function Teil({ id, title }: { id: string; title: string }) { return <section id={id}><h2>{title}</h2><Schalter label={title} /></section>; }\n");
@@ -491,10 +528,23 @@ describe('a page made of things from outside', () => {
     await v.page.goto(`${v.url}lizenzen/`); assert.equal(await v.page.evaluate(() => document.documentElement.dataset.ran), undefined);
   }));
 
+  it('a logo with the name in it keeps its shape and stands alone', () => opened(async v => {
+    const all = await v.page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.logo img')].map(e => { const b = e.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height), fit: getComputedStyle(e).objectFit, beside: e.parentElement!.textContent!.trim() }; }));
+    assert.ok(all.length > 0); for (const x of all) assert.deepEqual(x, { w: 136, h: 40, fit: 'contain', beside: '' });
+  }));
+
   // The rules of the brand kit refuse such a name. This is the second lock, for a value that nobody has thought of.
   it('nothing in a brand kit ends the styles of the page', async () => {
     const q = p(); q.brand.fonts.body.family = 'Kunde</style><script>1</script>'; const { css } = (await withDrawing(q, filmFor(q, 'de'), d => prepare(q, readPage(q), d, { media: join(r.dir, 'out', 'probe'), ahead: true }))).data;
     assert.ok(css.includes('"Kunde<\\/style><script>1<\\/script>"')); assert.doesNotMatch(css, /<\//);
+  });
+
+  it('a typeface is named by the kind of its file, so that every browser takes it', async () => {
+    const q = p(), [one] = q.brand.fonts.body.files; for (const [end, kind] of [['otf', 'opentype'], ['ttf', 'truetype'], ['woff', 'woff'], ['woff2', 'woff2']] as const) {
+      const file = join(r.root, 'brand', 'fonts', `Kunde.${end}`); cpSync(join(r.root, 'brand', 'fonts', 'Inter-Variable-latin.woff2'), file); q.brand.fonts.body.files = [{ ...one!, url: file }];
+      const { css, preload } = (await withDrawing(q, filmFor(q, 'de'), d => prepare(q, readPage(q), d, { media: join(r.dir, 'out', 'probe'), ahead: true }))).data; assert.match(css, new RegExp(`font-family:"Kunde Sans";src:url\\([^)]*\\.${end}\\) format\\("${kind}"\\)`)); assert.ok(preload.some(x => x.endsWith(`.${end}`)), preload.join(', '));
+      rmSync(file);
+    }
   });
 
   // git keeps links. What such a link leads to would be copied into the page, for everybody to read.
@@ -645,7 +695,7 @@ describe('parts from 21st.dev', () => {
 describe('the first film', { skip: gone }, () => {
   // The old headline over the picture of the next scene would be wrong, and the still would show just that.
   it('on an automatic page every scene comes with its own words', async () => {
-    const r = await makeRoot('empty'), to = join(r.root, 'projects', 'wissensdatenbank'); cpSync(join(REPO, 'brand'), join(r.root, 'brand'), { recursive: true });
+    const r = await makeRoot('empty'), to = join(r.root, 'projects', 'wissensdatenbank'); cpSync(join(REPO, 'brands'), join(r.root, 'brands'), { recursive: true });
     try {
       cpSync(FIRST, to, { recursive: true, filter: f => !/[\\/](out|voice|stills|dist|page\.json)$/.test(f) });
       const p = readProject(r.root, 'wissensdatenbank'), film = filmFor(p, 'de'); await newPage(p); let beats = 0;
@@ -658,7 +708,7 @@ describe('the first film', { skip: gone }, () => {
   });
 
   it('the page of the first film passes its checks', async t => {
-    const r = await makeRoot('empty'), to = join(r.root, 'projects', 'wissensdatenbank'); cpSync(join(REPO, 'brand'), join(r.root, 'brand'), { recursive: true });
+    const r = await makeRoot('empty'), to = join(r.root, 'projects', 'wissensdatenbank'); cpSync(join(REPO, 'brands'), join(r.root, 'brands'), { recursive: true });
     try {
       cpSync(FIRST, to, { recursive: true, filter: f => !/[\\/](out|voice|stills|dist)$/.test(f) });
       const p = readProject(r.root, 'wissensdatenbank'), file = join(to, 'page.json'), text = readFile(file);

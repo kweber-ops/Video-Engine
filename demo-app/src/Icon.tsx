@@ -49,7 +49,7 @@ const paths = {
   ),
   arrowRight: <path d="M5 12h14M12.5 5.5 19 12l-6.5 6.5" />,
   plus: <path d="M12 5v14M5 12h14" />,
-  check: <path d="M20 6 9 17l-5-5" />,
+  check: <path d="M4.5 12.5 10 18 19.5 7" />,
   sparkles: (
     <>
       <path d="M12 3.5 13.8 8.6 19 10.5l-5.2 1.9L12 17.5l-1.8-5.1L5 10.5l5.2-1.9z" />

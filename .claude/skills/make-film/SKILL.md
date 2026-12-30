@@ -17,7 +17,7 @@ Read these when you get to them:
 - [scenes.md](scenes.md): patterns, a film of 15 seconds made of them, every function.
 
 ## 1. Brief and facts, with the person
-No film yet: `npx studio new <film> --title "…" --from empty`. Its scenes come from the patterns, see step 2. Without `--from empty` you get a small example that runs at once and shows how everything works together. Do not mix the two: both call their lines `l1`, `l2`, `l3`.
+No film yet: `npx studio new <film> --title "…" --from empty`. Its scenes come from the patterns, see step 2. The film gets the language of the brand kit, another one with `--lang en`. Without `--from empty` you get a small example that runs at once and shows how everything works together. Do not mix the two: both call their lines `l1`, `l2`, `l3`.
 
 Fill in `brief.md` with the person; `product` at its top is the name of the product, `new` has put the title of the film there. Ask, one question at a time, until you know: who watches it, what they should still know tomorrow, what must be visible, where the film will be shown. You propose what people see happening, which thing runs through the whole film, and what it becomes.
 If the person said "ask me nothing", fill it in from what is known (their request, the brand kit, `docs/`), mark every guess with "(Annahme)" or "(assumed)", and name the three most important ones at the end.

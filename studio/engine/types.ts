@@ -88,7 +88,7 @@ export interface CardStyle { w: number; h: number; fill: string; r?: number; sha
 export interface Photo { box(words: string | string[], margin?: number): Area; strong(words: string | string[], p?: number): void }
 /** Left, top, width, height. */
 export type Area = [number, number, number, number];
-export interface PutStyle { o?: number; r?: number; s?: number; crop?: Area; radius?: number; soft?: number }   // crop: left, top, width, height as shares of the picture. soft: over so many pixels it fades out where the crop cuts it off. An edge of the picture itself stays hard
+export interface PutStyle { o?: number; r?: number; s?: number; crop?: Area; radius?: number; soft?: number; whole?: boolean }   // crop: left, top, width, height as shares of the picture. soft: over so many pixels it fades out where the crop cuts it off. An edge of the picture itself stays hard
 export interface Kit {
   readonly format: Format; readonly mode: Mode; readonly lang: Lang;
   readonly W: number; readonly H: number; readonly from: number; readonly to: number;               // picture size, start and end of this scene

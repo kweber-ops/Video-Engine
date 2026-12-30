@@ -118,6 +118,12 @@ describe('store: one change', () => {
     assert.deepEqual(v, to); assert.deepEqual(problems(p), []);
   });
 
+  it('a new movement needs only its place, and one that is there changes nothing unnoticed', async () => {
+    await go([{ do: 'add', at: 'moves', item: { id: 's02.new', name: 'Neu', cue: 'ask', preset: 'calm', tall: { x: 10, y: 20 }, wide: { x: 30, y: 40, s: 0.5 } } } as unknown as Op]);
+    assert.deepEqual([move('s02.new').tall, move('s02.new').wide], [{ x: 10, y: 20, s: 1, r: 0, o: 1 }, { x: 30, y: 40, s: 0.5, r: 0, o: 1 }]);
+    await assert.rejects(go([set('moves/s02.new/wide', { x: 1, y: 2 })]), fails('invalid', /wide: "s" is missing\./)); assert.equal(move('s02.new').wide.s, 0.5);
+  });
+
   it('says it for people: reading times, new lines and long texts', async () => {
     const long = 'Wissen, das in vielen Ordnern liegt, findet am Ende doch niemand wieder, der es braucht.';
     const { events } = await go([

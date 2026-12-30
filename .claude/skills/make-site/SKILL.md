@@ -23,7 +23,8 @@ Everything stands in `page.json`. Every text names a fact from `facts.md` or `no
 - `"at"` is the share of the section at which a beat begins, 0 to 1. A link to a beat and its still stop at its finished picture, the last calm moment before the next beat. So every beat needs one.
 - If the first words need the stage for themselves, give that beat `"alone": true`: the film waits at its first picture until the second beat. On the page this first picture has to be empty: in the scene let the things come in a little later `if (k.mode === 'page')`.
 - `"note"`, a small line at the edge of the film, exists for the hero and for pinned scenes. "Demo mit Beispieldaten" belongs there wherever sample data is shown.
-- A question in the list of questions is one that a real customer asks, with a straight answer.
+- A question in the list of questions is one that a real customer asks, with a straight answer: `{ "id": "fragen", "kind": "questions", "title": { "text": "…", "fact": "none" }, "items": [{ "q": { "text": "…", "fact": "none" }, "a": { "text": "…", "fact": "F3" } }] }`.
+- A section of text is `{ "id": "mehr", "kind": "text", "title": { "text": "…", "fact": "none" }, "paragraphs": [{ "text": "…", "fact": "F1" }] }`.
 - One step to take, named the same everywhere.
 
 ## 3. Parts from 21st.dev
@@ -36,7 +37,7 @@ Do not collect parts automatically, the terms of 21st.dev forbid it. The link to
 Colours, fonts, corners and logo come from the brand kit through the variables (`--background`, `--primary` …). No fixed colours.
 
 - The film leads, large. Text stands next to it, quiet, with room around it.
-- One part is dark, where the film is dark: pinned scenes do that by themselves, any other section with `"dark": true`.
+- One part is dark, where the film is dark: pinned scenes do that by themselves, any other section with `"dark": true`. The words of a pinned section are either all dark or all light, so a light and a dark scene need sections of their own.
 - Not: rows of equal cards with icons, a small label above every headline, gradients as decoration, words in capitals, arrows behind every link, text that flies in on every section.
 - Nothing moves that the reader has not moved, except the first scene, which plays once.
 - The page loads nothing from other servers: no fonts, videos, maps or counters. That keeps it fast and the data of its visitors at home.

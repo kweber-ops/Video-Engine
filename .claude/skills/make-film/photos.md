@@ -39,7 +39,7 @@ A program that has to be bundled first (TypeScript, React) needs one more entry 
 - Only sample data. No real customer, no real name, no login, no key: `shots.json` and the photos are kept in git.
 
 ## A picture that you already have
-A logo of a customer, a photo of the building: put the file into `projects/<film>/assets/` and name it by hand in `assets/assets.json`: `{ "id": "haus", "file": "haus.jpg", "w": 2400, "h": 1600, "source": "from the person, 2026-05-04", "fact": "none" }`. `w` and `h` are its real pixels, upright. `source` says where it comes from and that it may be used: ask the person. It is kept in git with everything a camera has written into it, also the place. Its words are not measured, so look yourself whether they claim something.
+A photo of the machine, a logo of a customer, a photo of the building: put the file into `projects/<film>/assets/` and name it by hand in `assets/assets.json`: `{ "id": "haus", "file": "haus.jpg", "w": 2400, "h": 1600, "source": "from the person, 2026-05-04", "fact": "none" }`. `w` and `h` are its real pixels, upright. `source` says where it comes from and that it may be used: ask the person. It is kept in git with everything a camera has written into it, also the place. Its words are not measured, so look yourself whether they claim something.
 
 ## In the scene
 Set the words exactly as they stand in the photo; the answer of `shoot` lists them.

@@ -1,7 +1,7 @@
 // The first page of a new film, made of what is known already: its scenes, the lines that are spoken, the facts and the brand kit.
 import { existsSync } from 'node:fs';
-import { SIZE, type Fact, type Film, type Format } from '../engine/types.ts';
-import { brandFile } from '../project/brand.ts';
+import { SIZE, type Fact, type Film, type Format, type Lang } from '../engine/types.ts';
+import { brandFile, leftOver, sampleIn } from '../project/brand.ts';
 import { replaceFiles } from '../project/events.ts';
 import { filmFor } from '../project/film.ts';
 import { readJson, toText } from '../project/json.ts';
@@ -15,24 +15,25 @@ import { isDark } from './prepare.ts';
 
 const FORMATS = Object.keys(SIZE) as Format[], none = (text: string): Words => ({ text, fact: 'none' });
 const SAYS = {
-  de: { shows: 'Der Film zeigt', then: ' nacheinander', how: 'So funktioniert es', film: 'Der Film', whole: 'Der ganze Film', more: 'Gut zu wissen' },
-  en: { shows: 'The film shows', then: ' one after the other', how: 'How it works', film: 'The film', whole: 'The whole film', more: 'Good to know' },
+  de: { shows: 'Der Film zeigt', then: ' nacheinander', how: 'So funktioniert es', film: 'Der Film', whole: 'Der ganze Film', more: 'Gut zu wissen', ids: { how: 'ablauf', more: 'mehr', end: 'kontakt' } },
+  en: { shows: 'The film shows', then: ' one after the other', how: 'How it works', film: 'The film', whole: 'The whole film', more: 'Good to know', ids: { how: 'how-it-works', more: 'more', end: 'contact' } },
 };
 
-/** What is in a scene: the room that its things take, and whether its ground is dark. */
-interface Inside { id: string; dark: boolean; box: Record<Format, Box | null> }
+/** What is in a scene: the room that its things take, whether its ground is dark, and which texts it shows. */
+interface Inside { id: string; dark: boolean; box: Record<Format, Box | null>; shows: Set<string> }
 
 async function lookInside(film: Film, d: Draw): Promise<Inside[]> {
   const out: Inside[] = [];
   for (const s of film.scenes) {
     // The scene that shows only the lines of the brand is the sender. The page has its own foot for that.
     const { texts } = await d.see('wide', s.still); if (texts.length && texts.every(t => t.id.startsWith('brand.'))) continue;
-    const box = {} as Inside['box'];
+    const box = {} as Inside['box'], shows = new Set<string>();
     for (const f of FORMATS) {
       const seen: Box[] = []; for (let t = s.from + .25; t < s.to; t += .25) for (const x of solid(film, await d.see(f, t))) seen.push(x.box);
+      for (const x of (await d.see(f, s.still, true)).texts) shows.add(x.id);                               // free words belong to the page, so only the film names them
       box[f] = seen.length ? seen.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]) : null;
     }
-    out.push({ id: s.id, dark: isDark(await d.ground('wide', (s.from + s.to) / 2)), box });
+    out.push({ id: s.id, dark: isDark(await d.ground('wide', (s.from + s.to) / 2)), box, shows });
   }
   return out;
 }
@@ -49,9 +50,12 @@ function placeFor(list: Inside[]): Record<Format, Placing> {
   return { tall, wide };
 }
 
+/** What the sample brand says of itself is not taken for another one. Only its button stays, because a page without one is no page. */
+const notOurs = (p: Project, lang: Lang): { claim?: ''; tagline?: ''; ctaDetail?: '' } => { const old = sampleIn(p.root, p.brand, lang); return Object.fromEntries(['claim', 'tagline', 'ctaDetail'].filter(x => old.has(x)).map(x => [x, ''])); };
+
 /** Writes page.json. Everything in it can be changed by hand afterwards. */
 export async function newPage(p: Project): Promise<string> {
-  const file = pageFile(p), lang = p.script.lang, film = filmFor(p, lang), say = SAYS[lang === 'de' ? 'de' : 'en'], brand = film.brand, { cta, ctaDetail, claim, tagline, url } = { ...brand.texts, ...brand.textsIn[lang] };
+  const file = pageFile(p), lang = p.script.lang, film = filmFor(p, lang), say = SAYS[lang === 'de' ? 'de' : 'en'], brand = film.brand, { cta, ctaDetail, claim, tagline, url } = { ...brand.texts, ...brand.textsIn[lang], ...notOurs(p, lang) };
   if (existsSync(file)) throw new StudioError('page-exists', `The film "${p.film}" already has a page: projects/${p.film}/page.json. Nothing was changed.`, `Change that file, then: npx studio site ${p.film} build --ahead`);
   const useful = (await withDrawing(p, film, d => lookInside(film, d))).filter(x => x.box.tall || x.box.wide);
 
@@ -61,24 +65,26 @@ export async function newPage(p: Project): Promise<string> {
   const lines = film.lines.map(l => ({ scene: l.scene, text: l.text, fact: p.script.lines.find(x => x.id === l.id)!.fact })), proven = lines.filter(l => p.facts.some(f => f.id === l.fact)), last = proven.at(-1);
   const title: Words = last ? { text: last.text, fact: last.fact } : tagline ? { text: tagline, fact: 'brand.tagline' } : none(film.title);
   const told = (id: string): Words => { const l = proven.find(x => x.scene === id) ?? lines.find(x => x.scene === id); return l ? { text: l.text, fact: l.fact } : none(film.scenes.find(s => s.id === id)!.name); };
-  const noted = p.script.texts.find(t => t.role === 'note'), note = noted?.text[lang] ? { note: { text: noted.text[lang].replace(/\n/g, ' '), fact: noted.fact } } : {}, more = (w: Words, id: string | undefined): { text?: Words } => { const f = fact(id); return f && !repeats(w.text, f.text) ? { text: f } : {}; };
-  const contact = readJson<{ copy: { ctaUrl?: string } }>(brandFile(p.root, p.brief.brand)).copy.ctaUrl ?? url, step = cta && contact ? [{ label: { text: cta, fact: 'brand.cta' }, to: /^https:/.test(contact) ? contact : `https://${contact}` }] : [];
+  /** Only a note that stands in one of these scenes: "Voice made with AI" beside a picture without a voice is wrong. */
+  const noteIn = (list: Inside[]): { note?: Words } => { const t = p.script.texts.find(t => t.role === 'note' && t.text[lang] && list.some(x => x.shows.has(t.id))); return t ? { note: { text: t.text[lang]!.replace(/\n/g, ' '), fact: t.fact } } : {}; };
+  const more = (w: Words, id: string | undefined): { text?: Words } => { const f = fact(id); return f && !repeats(w.text, f.text) ? { text: f } : {}; };
+  const kit = brandFile(p.root, p.brief.brand), contact = (leftOver(p.root, kit).includes('copy.ctaUrl') ? undefined : readJson<{ copy: { ctaUrl?: string } }>(kit).copy.ctaUrl) ?? url, step = cta && contact ? [{ label: { text: cta, fact: 'brand.cta' }, to: /^https:/.test(contact) ? contact : `https://${contact}` }] : [];
 
   const [hero, ...rest] = useful, sections: Section[] = [], runs: Inside[][] = [];
   for (const x of rest) if (runs.at(-1)?.[0]!.dark === x.dark) runs.at(-1)!.push(x); else runs.push([x]);
-  sections.push({ id: 'start', kind: 'hero', title, ...more(title, hero && (proven.find(l => l.scene === hero.id) ?? proven[0])?.fact), actions: step, ...(hero ? { scene: hero.id, place: placeFor([hero]), ...note } : {}) });
+  sections.push({ id: 'start', kind: 'hero', title, ...more(title, hero && (proven.find(l => l.scene === hero.id) ?? proven[0])?.fact), actions: step, ...(hero ? { scene: hero.id, place: placeFor([hero]), ...noteIn([hero]) } : {}) });
   for (const [i, run] of runs.entries()) {
     const all = run.reduce((n, x) => n + secondsOf(film, x.id), 0); let gone = 0;
     const beats = run.map(x => { const w = told(x.id), at = +(gone / all).toFixed(3); gone += secondsOf(film, x.id); return { at, title: w, ...more(w, w.fact) }; });
-    sections.push({ id: i ? `film-${i + 1}` : 'ablauf', kind: 'scenes', scenes: run.map(x => x.id), screens: +Math.min(5, Math.max(2.5, 1.5 + all * .4)).toFixed(1), describe: `${say.shows}${run.length > 1 ? say.then : ''}: ${run.map(x => film.scenes.find(s => s.id === x.id)!.name).join(', ')}.`, place: placeFor(run), beats, ...note });
+    sections.push({ id: i ? `film-${i + 1}` : say.ids.how, kind: 'scenes', scenes: run.map(x => x.id), screens: +Math.min(5, Math.max(3, 1.5 + all * .4)).toFixed(1), describe: `${say.shows}${run.length > 1 ? say.then : ''}: ${run.map(x => film.scenes.find(s => s.id === x.id)!.name).join(', ')}.`, place: placeFor(run), beats, ...noteIn(run) });
   }
   if (drafts(p).some(x => x.lang === lang)) sections.push({ id: 'film', kind: 'film', title: none(say.whole), describe: `${film.title}: ${film.scenes.map(s => s.name).join(', ')}.` });
   const left = p.facts.filter(f => !used.has(f.id) && f.id !== title.fact && !proven.some(l => l.fact === f.id));
-  if (left.length) sections.push({ id: 'mehr', kind: 'text', title: none(say.more), paragraphs: left.map(printed) });
+  if (left.length) sections.push({ id: say.ids.more, kind: 'text', title: none(say.more), paragraphs: left.map(printed) });
   const end = [['claim', claim], ['tagline', tagline]].find(([, t]) => t && t !== title.text);
-  if (step.length) sections.push({ id: 'kontakt', kind: 'call', title: end ? { text: end[1]!, fact: `brand.${end[0]}` } : none(film.title), ...(ctaDetail ? { text: { text: `${ctaDetail}.`, fact: 'brand.ctaDetail' } } : {}), actions: step });
+  if (step.length) sections.push({ id: say.ids.end, kind: 'call', title: end ? { text: end[1]!, fact: `brand.${end[0]}` } : none(film.title), ...(ctaDetail ? { text: { text: `${ctaDetail}.`, fact: 'brand.ctaDetail' } } : {}), actions: step });
 
-  const nav = sections.flatMap(s => (s.kind === 'scenes' && s.id === 'ablauf' ? [{ label: say.how, to: '#ablauf' }] : s.kind === 'film' ? [{ label: say.film, to: '#film' }] : []));
+  const nav = sections.flatMap(s => (s.kind === 'scenes' && s.id === say.ids.how ? [{ label: say.how, to: `#${s.id}` }] : s.kind === 'film' ? [{ label: say.film, to: '#film' }] : []));
   const page: Page = { version: 1, lang, title: none(`${film.title} | ${brand.name}`), description: p.facts[0] ? printed(p.facts[0]) : title, nav, legal: [], sections };
   await replaceFiles([[file, toText(page)]]);
   return file;
@@ -93,11 +99,11 @@ const secondsOf = (film: Film, id: string): number => { const s = film.scenes.fi
 /** What no program can know about this page. Whoever goes on with it gets this as a list. */
 export function stillNeeded(p: Project, page: Page): string[] {
   const out: string[] = [], [hero] = page.sections, facts = page.sections.find(s => s.kind === 'text');
-  if (hero?.kind === 'hero') out.push(`The headline is "${hero.title.text}" Does it say what the product does for the reader, in words they would use themselves?`);
+  if (hero?.kind === 'hero') out.push(`The headline is "${hero.title.text}"${/[.!?]$/.test(hero.title.text) ? '' : '.'} Does it say what the product does for the reader, in words they would use themselves?`);
   for (const s of page.sections) if (s.kind === 'scenes') out.push(`"${s.id}" shows ${s.scenes.join(', ')} while the reader scrolls. Its ${s.beats.length > 1 ? `${s.beats.length} beats are only what the film says there. Look at each one` : 'one beat is only what the film says there. Look at it'}, and move "at" to the moment in which the picture shows it.`);
   out.push(facts ? `"${facts.id}" only lists the facts that no scene tells. Make them answers to questions that a customer really asks ("kind": "questions"), and leave out what helps nobody.` : 'Nobody asks anything yet. Three or four questions that a customer really asks, each with a straight answer, help more than another claim ("kind": "questions").');
   if (!page.sections.some(s => s.kind === 'film')) out.push(`The film itself is not on the page, because it has not been exported yet. After npx studio export ${p.film} add { "id": "film", "kind": "film", "title": { "text": "…", "fact": "none" }, "describe": "…" }.`);
   if (!page.sections.some(s => s.kind === 'call')) out.push('Nobody can do anything on this page: the brand kit names no step to take ("cta") or no address for it. Add a section of the kind "call".');
-  out.push(...pageProblems(p, page).filter(x => x.code === 'legal-missing').map(x => x.text), 'As soon as it is clear where the page will stand, write that address as "url". Only then a message with the link shows a picture.');
+  out.push(...pageProblems(p, page).filter(x => ['brand-sample', 'link-sample', 'legal-missing'].includes(x.code)).map(x => x.text), 'As soon as it is clear where the page will stand, write that address as "url". Only then a message with the link shows a picture.');
   return out;
 }

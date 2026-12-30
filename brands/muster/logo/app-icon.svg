@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Muster Marke">
+  <rect width="512" height="512" rx="96" fill="#1450E5"/>
+  <g transform="translate(106 106) scale(2.5)">
+    <path fill="#FFFFFF" d="M56 6a50 50 0 0 0-50 50h50zM64 64h50a50 50 0 0 1-50 50z"/>
+    <g fill="none" stroke="#FFFFFF" stroke-width="9">
+      <circle cx="89" cy="31" r="20.5"/>
+      <rect x="10.5" y="68.5" width="41" height="41" rx="3"/>
+    </g>
+  </g>
+</svg>

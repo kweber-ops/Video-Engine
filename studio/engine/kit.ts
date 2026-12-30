@@ -281,7 +281,7 @@ export function makeKit(cv: HTMLCanvasElement, raw: CanvasRenderingContext2D, fi
       while (lo > 0 && !list[lo]) lo--;
       while (hi < n && !list[hi]) hi++;                                            // a page may load only every second picture
       const a = list[lo], b = list[hi], q = clamp((f - lo) / Math.max(1, hi - lo));
-      if (!a || !b || a === b || q < 0.02 || q > 0.98) return paint(id, a && (q < 0.5 || !b) ? a : b, x, y, w, st, product);
+      if (!a || !b || a === b || st?.whole || q < 0.02 || q > 0.98) return paint(id, a && (q < 0.5 || !b) ? a : b, x, y, w, st, product);
       mix ??= canvas();                                                            // both pictures mixed, so that slow turns stay smooth
       const c = mix.canvas, mw = Math.max(2, Math.min(a.width, Math.ceil(w * scale * zoomed()))), mh = Math.max(2, Math.round(mw * a.height / a.width));
       if (c.width !== mw || c.height !== mh) { c.width = mw; c.height = mh; }
@@ -363,10 +363,12 @@ export function makeKit(cv: HTMLCanvasElement, raw: CanvasRenderingContext2D, fi
     logo(m, size, onDark) {
       if (left()) return;
       const { logo, fonts } = film.brand, word = size * 0.42, [one, two] = logo.words, [c1, c2] = onDark ? logo.wordColorsOnDark : logo.wordColors, mark = pictures[onDark ? 'brand.markOnDark' : 'brand.mark']?.[0], gap = size * 1.28;
+      // Without a name beside it the logo has it in its picture. A wide one gets about the room that a sign with its name takes.
+      if (!one && !two && mark) { posed(m, () => { const r = mark.height / mark.width, h = Math.min(size, size * 3.2 * r), w = h / r; cx.drawImage(mark, -w / 2, -h / 2, w, h); thing('brand.logo', 'picture', [-w / 2, -h / 2, w / 2, h / 2]); }); return; }
       posed(m, () => {
         const set = (weight: number) => { cx.font = `${weight} ${word}px "${fonts.logo.family}"`; cx.letterSpacing = `${fonts.logo.track * word}px`; };
         set(700); const w1 = cx.measureText(one).width; set(500); const w = gap + Math.max(w1, cx.measureText(two).width), x = -w / 2;
-        if (mark) cx.drawImage(mark, x, -size / 2, size, size * mark.height / mark.width);
+        if (mark) { const r = mark.height / mark.width, mw = Math.min(size, size / r), mh = mw * r; cx.drawImage(mark, x + (size - mw) / 2, -mh / 2, mw, mh); }      // any shape fits into the square and stands in its middle
         cx.textAlign = 'left'; cx.textBaseline = 'alphabetic';
         set(700); cx.fillStyle = c1; write(one, x + gap, -word * 0.16); set(500); cx.fillStyle = c2; write(two, x + gap, word * 0.96);
         thing('brand.logo', 'picture', [x, -size / 2, x + w, size / 2]);

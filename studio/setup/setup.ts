@@ -168,6 +168,8 @@ function why(said: string[]): string {
 
 const sha256 = async (file: string): Promise<string> => { const h = createHash('sha256'); for await (const part of createReadStream(file)) h.update(part as Buffer); return h.digest('hex'); };
 
+/** The certificates of a company network. Node 24 and newer do not start with both this and --use-openssl-ca, which some companies set. */
+const SYSTEM_CA: Record<string, string> = /--use-openssl-ca\b/.test(process.env.NODE_OPTIONS ?? '') ? {} : { NODE_USE_SYSTEM_CA: '1' };
 /** Downloads the files of a voice that are not here yet, or not as they should be. */
 export async function installVoice(v: Voice, o: SetupOptions): Promise<void> {
   const dir = voiceDir(o.home), due: Voice['files'] = [];
@@ -175,7 +177,7 @@ export async function installVoice(v: Voice, o: SetupOptions): Promise<void> {
   for (const f of v.files) { const file = join(dir, f.name); if (statSync(file, { throwIfNoEntry: false })?.size !== f.bytes || await sha256(file) !== f.sha256) due.push(f); }
   if (due.length) o.say(`Downloading the voice ${v.name} (${v.licence}), ${mb(due.reduce((n, f) => n + f.bytes, 0))}.`);
   for (const f of due) {
-    await run(process.execPath, ['--disable-warning=UNDICI-EHPA', FETCH, f.url, join(dir, f.name), String(f.bytes), f.sha256], { signal: o.signal, env: { NODE_USE_ENV_PROXY: '1', NODE_USE_SYSTEM_CA: '1' }, line: t => { if (/ MB$/.test(t)) o.say(`  ${t}`); } })
+    await run(process.execPath, ['--disable-warning=UNDICI-EHPA', FETCH, f.url, join(dir, f.name), String(f.bytes), f.sha256], { signal: o.signal, env: { NODE_USE_ENV_PROXY: '1', ...SYSTEM_CA }, line: t => { if (/ MB$/.test(t)) o.say(`  ${t}`); } })
       .catch((e: StudioError) => { tidy(dir); throw e.code === 'stopped' ? e : failed(lastLine(e)); });
   }
 }
@@ -193,7 +195,7 @@ export async function installBrowser({ say, signal }: SetupOptions, looked = bro
   if (trouble?.code === 'no-browser') {
     say('Downloading the browser that draws the pictures (Chromium), about 110 MB.');
     const cli = join(dirname(createRequire(import.meta.url).resolve('playwright-core/package.json')), 'cli.js');
-    await follow('The browser', process.execPath, [cli, 'install', 'chromium', '--only-shell', '--no-remove'], signal, line => { const m = /(\d+)% of ([\d.]+ \w+)/.exec(line); if (m) say(`  ${m[1]}% of ${m[2]}`); }, { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '', NODE_USE_SYSTEM_CA: '1' });
+    await follow('The browser', process.execPath, [cli, 'install', 'chromium', '--only-shell', '--no-remove'], signal, line => { const m = /(\d+)% of ([\d.]+ \w+)/.exec(line); if (m) say(`  ${m[1]}% of ${m[2]}`); }, { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '', ...SYSTEM_CA });
     trouble = await browserTrouble();
     if (trouble?.code === 'no-browser') throw new StudioError('no-libraries', 'The browser is installed, but this computer lacks system libraries that it needs.', 'npx playwright-core install-deps chromium');
   }

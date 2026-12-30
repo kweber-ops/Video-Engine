@@ -90,7 +90,8 @@ const CHECKS: Record<PageCheckId, { name: string; run(c: Case): Promise<Found> }
       }
       if (file) await tab.close();
     }
-    const law = pageProblems(p, page).filter(x => x.code === 'legal-missing').map((x): Item => ({ text: x.text, fix: `"legal": [{ "label": "Impressum", "to": "https://…" }, …] in projects/${p.film}/page.json` }));
+    for (const x of pageProblems(p, page)) if (x.code === 'link-sample') items.push({ ...(x.where ? { where: x.where.replace(/^page\.json, /, '') } : {}), text: x.text, fix: `Write your own address there in projects/${p.film}/page.json, and as "ctaUrl" into the brand kit` });
+    const law = pageProblems(p, page).filter(x => x.code === 'legal-missing').map((x): Item => ({ text: x.text, fix: `"legal": [${(page.lang === 'de' ? ['Impressum', 'Datenschutz'] : ['Legal notice', 'Privacy']).map(l => `{ "label": "${l}", "to": "https://…" }`).join(', ')}] in projects/${p.film}/page.json` }));
     return { found: `${n} links${out.size ? `, ${out.size} of them to other addresses that nobody has tried here: ${[...out].join(', ')}` : ''}`, items: [...items, ...law], open: !items.length && law.length > 0 };
   } },
 
@@ -233,7 +234,7 @@ const CHECKS: Record<PageCheckId, { name: string; run(c: Case): Promise<Found> }
       for (const [i, [id, share]] of spots.entries()) {
         await v.go(id, share); await v.page.waitForTimeout(250);
         const texts = await v.page.evaluate(contrastIn, { near: NEAR, all: !i });
-        for (const x of texts) { n++; least = Math.min(least, x.ratio); if (x.ratio < x.min) items.push({ ...section(x.id), text: `"${short(x.text)}" has a contrast of ${x.ratio.toFixed(1)}:1 (${x.color} on ${x.ground}), it needs ${x.min}:1.`, fix: x.min > 3 ? 'Take text-foreground or text-muted-foreground, or make the text larger' : 'Take text-foreground' }); }
+        for (const x of texts) { n++; least = Math.min(least, x.ratio); if (x.ratio < x.min) items.push({ ...section(x.id), text: `"${short(x.text)}" has a contrast of ${x.ratio.toFixed(1)}:1 (${x.color} on ${x.ground}), it needs ${x.min}:1.`, fix: page.sections.some(s => s.id === x.id && (s.kind === 'hero' || s.kind === 'scenes')) ? 'All words on one stage are either dark or light. Where the film changes from light to dark, begin a new section of the kind "scenes"' : x.min > 3 ? 'Take text-foreground or text-muted-foreground, or make the text larger' : 'Take text-foreground' }); }
       }
     }
     return { found: `${n} texts measured, the weakest contrast is ${least.toFixed(1)}:1`, items: unique(items) };

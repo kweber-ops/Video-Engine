@@ -15,7 +15,7 @@ const FILM = 'wissensdatenbank', from = resolve(import.meta.dirname, '../../proj
 let r: TestRoot;
 before(async () => {                                                               // a copy, because an export writes into the film
   if (skip) return;
-  r = await makeRoot('empty'); cpSync(resolve(import.meta.dirname, '../../brand'), join(r.root, 'brand'), { recursive: true });      // the kit it was made for
+  r = await makeRoot('empty'); cpSync(resolve(import.meta.dirname, '../../brands'), join(r.root, 'brands'), { recursive: true });      // the kit it was made for
   cpSync(from, join(r.root, 'projects', FILM), { recursive: true, filter: f => !/^(?:out|site)(?:$|[\\/])/.test(relative(from, f)) });
 });
 after(() => r?.done());

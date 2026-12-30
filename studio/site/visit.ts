@@ -45,7 +45,7 @@ async function visit(browser: Awaited<ReturnType<typeof openBrowser>>, url: stri
   const page = await context.newPage(), requests: Asked[] = [], errors: string[] = [], refused = new Set<string>();
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()); }); page.on('pageerror', e => errors.push(e.message));
   page.on('response', r => { if (/^https?:/.test(r.url())) requests.push({ url: r.url(), type: r.request().resourceType(), status: r.status(), bytes: Number(r.headers()['content-length'] ?? 0), at: r.request().timing().startTime }); });
-  if (o.late) await context.route('**/*.woff2', async route => { await new Promise(ok => setTimeout(ok, o.late)); await route.continue().catch(() => { /* the visit is over */ }); });
+  if (o.late) await context.route(/\.(woff2?|ttf|otf)$/, async route => { await new Promise(ok => setTimeout(ok, o.late)); await route.continue().catch(() => { /* the visit is over */ }); });
   await page.exposeFunction('studioRefused', (address: string) => { if (/^\w+:/.test(address)) refused.add(address); });
   await page.addInitScript(() => {
     const w = window as unknown as { vitals: Vitals & { scrolled: boolean }; studioRefused(address: string): void }; document.addEventListener('securitypolicyviolation', e => { w.studioRefused(e.blockedURI); });

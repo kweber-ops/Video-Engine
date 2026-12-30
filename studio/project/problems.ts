@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { PLACES } from '../checks/places.ts';
 import { COLOR_ROLES, type Lang, type Problem, type Timed } from '../engine/types.ts';
 import { parseCue, wordIndex, wordsOf } from '../engine/words.ts';
+import { brandFile, sampleIn } from './brand.ts';
+import { toUrlPath } from './paths.ts';
 import type { Project } from './read.ts';
 import { filesOf, linePrint } from './print.ts';
 
@@ -157,10 +159,12 @@ export function problems(p: Project, opts: { lang?: Lang; voice?: boolean } = {}
     if (missing.length) add('asset-missing', a.id, `The picture "${a.id}" is missing: assets/${missing[0]}${missing.length > 1 ? ` and ${missing.length - 1} more` : ''}.`);
   }
 
-  const shown = new Set(Object.values(p.scenes).flatMap(f => [...readFileSync(f, 'utf8').matchAll(/['"`]brand\.(claim|tagline|cta|ctaDetail)['"`]/g)].map(m => m[1]! as 'cta')));
-  for (const lang of langs) for (const name of shown) if (lang !== p.brand.lang && p.brand.texts[name] && !p.brand.textsIn[lang]?.[name]) {
+  const shown = new Set(Object.values(p.scenes).flatMap(f => [...readFileSync(f, 'utf8').matchAll(/['"`]brand\.(claim|tagline|cta|ctaDetail|url)['"`]/g)].map(m => m[1]! as 'cta' | 'url')));
+  for (const lang of langs) for (const name of shown) if (name !== 'url' && lang !== p.brand.lang && p.brand.texts[name] && !p.brand.textsIn[lang]?.[name]) {
     add('brand-language', name, `The brand kit has "${name}" only in "${p.brand.lang}", so the film in "${lang}" shows "${p.brand.texts[name]}". Add the text to the brand kit under copyIn/${lang}, or use a text of your own.`, 'warn');
   }
+  const old = new Map(langs.flatMap(lang => [...sampleIn(p.root, p.brand, lang)].filter(([name]) => shown.has(name as 'cta')).map(([name, at]) => [at, { ...p.brand.texts, ...p.brand.textsIn[lang] }[name as 'cta']] as const)));
+  if (old.size) add('brand-sample', 'brand.json', `The film still shows the sample brand: ${[...old.values()].map(x => `"${x}"`).join(', ')}. Write your own into ${toUrlPath(p.root, brandFile(p.root, p.brand.id))}: ${[...old.keys()].join(', ')}.`, 'warn');
 
   // ---- what only the recorded voice can show
   if (opts.voice) for (const lang of langs) {

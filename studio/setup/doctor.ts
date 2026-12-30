@@ -2,9 +2,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Lang } from '../engine/types.ts';
-import { brandFile, houseBrand, readBrand } from '../project/brand.ts';
-import { listFilms, STUDIO_DIR, StudioError } from '../project/paths.ts';
-import { readProject, VOICES, type Project } from '../project/read.ts';
+import { brandFile, houseBrand, leftOver, readBrand } from '../project/brand.ts';
+import { filmDir, listFilms, STUDIO_DIR, StudioError } from '../project/paths.ts';
+import { parseBrief, readProject, VOICES, type Project } from '../project/read.ts';
 import { isHere, setupFor, VOICE_LIST } from '../voice/voices.ts';
 import { pythonState, starts } from './setup.ts';
 import { findTool, run, tool } from './tools.ts';
@@ -14,7 +14,7 @@ export interface Part { id: string; name: string; state: 'ok' | 'missing' | 'old
 
 /** Looks over the computer and the films in `projects/`. Never throws: what is wrong stands in the parts. */
 export async function doctor(root: string): Promise<Part[]> {
-  const films = readable(root), brands = new Set(films.length ? films.map(p => p.brief.brand) : [houseBrand(root)]);
+  const films = readable(root), brands = kitsOf(root);
   return Promise.all([
     part('node', 'Node', () => `Node ${process.versions.node}`),                      // studio.mjs has asked whether it fits, before anything else ran
     part('packages', 'Packages from npm', packages, 'npm ci'),
@@ -22,7 +22,8 @@ export async function doctor(root: string): Promise<Part[]> {
     part('ffmpeg', 'ffmpeg for film and sound', ffmpeg),
     part('python', 'Python for voice and sound', python),
     ...[...voicesOf(films)].map(([lang, names]) => part(`voice-${lang}`, `Voice for "${lang}"`, () => [...names].map(name => voice(lang, name)).join(', '), setupFor(lang))),
-    part('brand', 'Brand kit', () => [...brands].map(id => readBrand(root, id).name).join(', '), `Correct ${[...brands].map(id => brandFile(root, id)).join(' or ')}`),
+    part('brand', 'Brand kit', () => [...new Set([...brands].map(id => readBrand(root, id).name))].join(', '), `Correct ${[...brands].map(id => brandFile(root, id)).join(' or ')}`),
+    ...(leftOver(root).length ? [part('sample', 'Texts of the brand', () => { throw old(`Still those of the sample brand: ${leftOver(root).join(', ')}.`); }, 'Write your own into brand/brand.json. They stand on buttons, in links and on the page', false)] : []),
   ]);
 }
 
@@ -84,12 +85,14 @@ async function python(): Promise<string> {
   return `Python ${version} with voice engine and sound tools`;
 }
 
+/** The kit in brand/ and those that the films name, also of films that cannot be read because of it. */
+const kitsOf = (root: string): Set<string> => new Set([houseBrand(root), ...listFilms(root).flatMap(({ id }) => { try { return [parseBrief(readFileSync(join(filmDir(root, id), 'brief.md'), 'utf8'), root).brand]; } catch { return []; } })]);
 /** The films that can be read. The others are not a matter of the computer: `npx studio check` says what is wrong with them. */
 const readable = (root: string): Project[] => listFilms(root).flatMap(({ id }) => { try { return [readProject(root, id)]; } catch { return []; } });
-/** For every language of these films the voices they use, or the German one. */
+/** For every language of these films the voices they use, or the German one. A film without spoken lines needs none. */
 function voicesOf(films: Project[]): Map<Lang, Set<string>> {
   const all = new Map<Lang, Set<string>>();
-  for (const p of films) for (const lang of p.script.languages) all.set(lang, (all.get(lang) ?? new Set()).add(p.voice[lang] ?? ''));
+  for (const p of films) if (p.script.lines.length) for (const lang of p.script.languages) all.set(lang, (all.get(lang) ?? new Set()).add(p.voice[lang] ?? ''));
   return all.size ? all : new Map([['de', new Set([VOICES.de!])]]);
 }
 function voice(lang: Lang, name: string): string {

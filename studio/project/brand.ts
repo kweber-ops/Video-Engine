@@ -1,7 +1,7 @@
 // Reads a brand kit. brand/brand.json is the kit of the house, brands/<id>.json are kits of other brands with the same fields.
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { COLOR_ROLES, FPS, type BrandKit, type ColorRole } from '../engine/types.ts';
+import { COLOR_ROLES, FPS, type BrandKit, type ColorRole, type Lang } from '../engine/types.ts';
 import { wordsOf } from '../engine/words.ts';
 import { readJson } from './json.ts';
 import { inside, StudioError, toUrlPath } from './paths.ts';
@@ -29,6 +29,28 @@ export function houseBrand(root: string): string {
   try { return String(readJson<{ id?: string }>(join(root, ...HOUSE)).id ?? ''); } catch { return ''; }
 }
 
+const languageOf = (copy?: { language?: string }): Lang => (copy?.language ?? 'de').slice(0, 2).toLowerCase();
+/** The same texts in other languages. What stands there for the language of "copy" itself is an old text that nobody has taken out. */
+const elsewhere = <T>(copy: { language?: string } | undefined, copyIn: Record<Lang, T> = {}): Record<Lang, T> => Object.fromEntries(Object.entries(copyIn).filter(([lang]) => lang !== languageOf(copy)));
+
+/** The texts of a kit, usually the one in brand/, that are still those of the sample brand, although its name is another one. They end up on buttons, in links and on the page. */
+export function leftOver(root: string, own = join(root, ...HOUSE)): string[] {
+  const sample = join(root, 'brands', 'muster.json'); if (!existsSync(own) || !existsSync(sample)) return [];
+  const flat = (v: unknown, at: string): [string, string][] => (typeof v === 'string' ? [[at, v]] : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, w]) => flat(w, at ? `${at}.${k}` : k)) : []);
+  const read = (file: string) => { const { name, legalName, copy, copyIn, say } = readJson<KitFile & { legalName?: string }>(file); return { name, list: flat({ legalName, copy, copyIn: elsewhere(copy, copyIn), say }, '') }; };
+  const a = read(own), b = read(sample), old = new Map(b.list);
+  return a.name === b.name ? [] : a.list.filter(([k, v]) => k !== 'copy.language' && old.get(k) === v).map(([k]) => k);
+}
+/** The texts of the sample brand that a film in this language would show: "cta" with its place in the file of the kit, "copyIn.en.cta". */
+export function sampleIn(root: string, kit: BrandKit, lang: Lang): Map<string, string> {
+  const left = leftOver(root, brandFile(root, kit.id)); return new Map(Object.keys(kit.texts).map(name => [name, kit.textsIn[lang]?.[name as 'cta'] ? `copyIn.${lang}.${name}` : `copy.${name}`] as const).filter(([, at]) => left.includes(at)));
+}
+/** Where the sample brand is at home, for a kit with another name. Nobody can be found there. */
+export function sampleHost(root: string, kit: BrandKit): string | undefined {
+  const sample = join(root, 'brands', 'muster.json'); if (!existsSync(sample)) return;
+  const { name, copy } = readJson<KitFile>(sample); return name === kit.name ? undefined : copy.url?.replace(/^https?:\/\//, '').split('/')[0];
+}
+
 export function brandFile(root: string, id: string): string {
   const own = join(root, 'brands', `${id}.json`), house = houseBrand(root);
   return !existsSync(own) && (!id || !house || id === house) ? join(root, ...HOUSE) : own;
@@ -51,12 +73,16 @@ export function readBrand(root: string, id: string): BrandKit {
   }
   for (const [name, c] of Object.entries(colors)) need(/^#[0-9a-f]{6}$/.test(c), `The colour "${name}"`, c, 'Colours look like #1450e5.');
   number('"cardRadiusPx"', k.shape?.cardRadiusPx, 12); number('"pillRadiusPx"', k.shape?.pillRadiusPx, 12);
+  for (const [what, v, example] of [['minFontPxAt1080p', k.rules?.minFontPxAt1080p, 56], ['maxWordsPerLine', k.rules?.maxWordsPerLine, 8], ['safeAreaPx.x', k.rules?.safeAreaPx?.x, 120], ['safeAreaPx.y', k.rules?.safeAreaPx?.y, 100]] as const) need(typeof v === 'number', `"${what}"`, v ?? 'missing', `Write it under "rules" as a number without a unit, for example ${example}.`);
+  need(typeof k.motion?.maxTransitionFrames === 'number', '"maxTransitionFrames"', k.motion?.maxTransitionFrames ?? 'missing', 'Write it under "motion" as a number without a unit, for example 15.');
+  need(k.motion?.easing?.length === 4 && k.motion.easing.every(x => typeof x === 'number'), '"easing"', JSON.stringify(k.motion?.easing) ?? 'missing', 'Write four numbers under "motion", for example [0.16, 1, 0.3, 1].');
+  need([k.logo?.wordmark?.primary, k.logo?.wordmark?.secondary].every(x => typeof x === 'string'), '"wordmark"', JSON.stringify(k.logo?.wordmark) ?? 'missing', 'Write the name beside the logo in two parts under "logo": { "primary": "Muster", "secondary": "Marke" }. "" leaves one out. Leave out both if the logo has the name in it.');
 
   const roles = { ...ROLES, ...k.roles };
   for (const r of COLOR_ROLES) if (!colors[roles[r]]) throw new StudioError('bad-brand', `The brand kit "${id}" has no colour "${roles[r]}" for the job "${r}". Add it, or name another colour under "roles".`);
 
   for (const [lang, list] of Object.entries(k.say ?? {})) for (const [name, say] of Object.entries(list)) {
-    need(typeof say === 'string' && !!say.trim() && wordsOf(say).length === wordsOf(name).length, `The spelling of "${name}" for the voice (say, ${lang})`, say, 'It needs as many words as the name, because every word of the film gets its own second. Join them with hyphens.');
+    need(typeof say === 'string' && !!say.trim() && wordsOf(say).length === wordsOf(name).length, `The spelling of "${name}" for the voice (say, ${lang})`, say, `It needs as many words as the name, because every word of the film gets its own second: ${wordsOf(name).length}, not ${wordsOf(String(say ?? '')).length}. Join them with hyphens.`);
   }
   const names = [k.logo.mark, k.logo.markOnDark, k.logo.appIcon].filter(f => f !== undefined);
   const font = (name: keyof KitFile['fonts']) => {
@@ -81,7 +107,7 @@ export function readBrand(root: string, id: string): BrandKit {
       wordColorsOnDark: [colors.onPrimary ?? colors[roles.onNight]!, colors['dark.wordmarkSecondary'] ?? colors[roles.onNight]!],
     },
     texts: { name: k.name, claim: k.copy.claim ?? '', tagline: k.copy.tagline ?? '', cta: k.copy.cta ?? '', ctaDetail: k.copy.ctaDetail ?? '', url: k.copy.url ?? '' },
-    lang: (k.copy.language ?? 'de').slice(0, 2).toLowerCase(), textsIn: k.copyIn ?? {}, say: k.say ?? {},
+    lang: languageOf(k.copy), textsIn: elsewhere(k.copy, k.copyIn), say: k.say ?? {},
     rules: { maxWords: k.rules.maxWordsPerLine, minText: k.rules.minFontPxAt1080p, maxTransition: k.motion.maxTransitionFrames / FPS, safe: k.rules.safeAreaPx },
     ease: k.motion.easing,
   };

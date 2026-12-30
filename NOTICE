@@ -7,7 +7,7 @@ Licensed under the Apache License, Version 2.0, see LICENSE. These parts of the 
     GPL-3.0-or-later, because it uses Piper, which is under the GPL. The text of the licence is in
     studio/voice/COPYING. It is a program of its own: the studio starts it and exchanges files with it.
 
-  brand/fonts/, studio/test/fixtures/brand/fonts/
+  brand/fonts/, brands/muster/fonts/, studio/test/fixtures/brand/fonts/
     Inter, Space Grotesk and Poppins, SIL Open Font License 1.1. The licence texts with their copyright
     notices lie beside the fonts (OFL-Inter.txt, OFL-SpaceGrotesk.txt, OFL-Poppins.txt).
 

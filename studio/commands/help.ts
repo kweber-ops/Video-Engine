@@ -25,7 +25,7 @@ Start here
   npx studio help              all commands
   npx studio help <command>    every option of one command, with examples
 
-Every answer ends with "Next:". That is the order of the work. Only a person approves, in the studio and with a PIN.
+An answer ends with "Next:", a refusal with "Fix:". That is the order of the work. Only a person approves, in the studio and with a PIN.
 Assistants read AGENTS.md and .claude/skills/make-film/SKILL.md first.`;
 
 export const listText = (): string => {

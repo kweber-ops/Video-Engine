@@ -16,7 +16,7 @@ export const doctor: Command = {
     const ask = ctx.who !== 'you' && fixes.some(x => x.includes('studio setup')) ? ' Ask the person first: it loads programs and voices from the internet onto this computer.' : '';
     return {
       ok: !bad.length, data: { ...(bad.length ? { code: 'missing', text: first, fix: fixes[0] } : {}), parts },
-      text: [first, '', ...parts.flatMap(x => [`${(x.state === 'ok' ? 'ok' : x.state).padEnd(8)}${x.name}: ${x.detail}`, ...(x.state === 'ok' ? [] : [`        Fix: ${x.fix ?? 'npx studio setup'}`])]), '', `Next: ${fixes.length ? `${fixes.join(', then ')}.${ask}` : 'npx studio show'}`].join('\n'),
+      text: [first, '', ...parts.flatMap(x => [`${(x.state === 'ok' ? 'ok' : x.state).padEnd(8)}${x.name}: ${x.detail}`, ...(x.state === 'ok' ? [] : [`        Fix: ${x.fix ?? 'npx studio setup'}`])]), '', `Next: ${fixes.length ? `${fixes.map(x => x.replace(/\.$/, '')).join(', then ')}.${ask}` : 'npx studio show'}`].join('\n'),
     };
   },
 };

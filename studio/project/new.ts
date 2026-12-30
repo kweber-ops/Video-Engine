@@ -22,16 +22,17 @@ export default {
 
 /** Gives back the folder of the film. Nothing is written if something is wrong with the wishes. */
 export function newFilm(root: string, film: string, o: NewFilm = {}): string {
-  const dir = filmDir(root, film), brand = o.brand ?? houseBrand(root), langs = [...new Set(o.lang?.length ? o.lang : ['de'])], title = (o.title ?? nameOf(film)).replace(/\s+/g, ' ').trim() || nameOf(film);
+  const dir = filmDir(root, film), brand = o.brand ?? houseBrand(root), title = (o.title ?? nameOf(film)).replace(/\s+/g, ' ').trim() || nameOf(film);
   if (existsSync(dir) && readdirSync(dir).length) throw new StudioError('film-exists', `There is already a film "${film}".`, `Choose another name, or open it with: npx studio show ${film}`);
-  const strange = langs.find(l => !VOICES[l]);
+  const kit = readBrand(root, brand);                          // says what is wrong with the brand kit before there is half a film
+  const langs = [...new Set(o.lang?.length ? o.lang : [VOICES[kit.lang] ? kit.lang : 'de'])], strange = langs.find(l => !VOICES[l]);
   if (strange) throw new StudioError('no-voice', `There is no voice for the language "${strange}" yet. Possible are ${Object.keys(VOICES).join(', ')}.`);
   const places = { tall: place('tall', o.tall ?? 'instagram-reel'), wide: place('wide', o.wide ?? 'website') };
-  readBrand(root, brand);                                      // says what is wrong with the brand kit before there is half a film
 
   const script = readJson<Script>(join(STARTER, 'script.json')), edit = readJson<Edit>(join(STARTER, 'edit.json'));
   const only = (texts: PerLang): PerLang => Object.fromEntries(langs.map(l => [l, texts[l]!]));
   Object.assign(script, { title, lang: langs[0], languages: langs });
+  if (langs[0] !== 'de') for (const x of [...script.scenes, ...edit.moves]) x.name = inEnglish(x.name, script.texts);
   for (const x of [...script.lines, ...script.texts]) x.text = only(x.text);
   for (const c of script.cues) c.at = only(c.at);
   if (o.from === 'empty') {
@@ -50,6 +51,10 @@ export function newFilm(root: string, film: string, o: NewFilm = {}): string {
   return dir;
 }
 
+/** What the person reads for a scene or a movement if the main language is not German. A movement of a text is called like the text. */
+function inEnglish(name: string, texts: Script['texts']): string {
+  const flat = (t = ''): string => t.replace(/\s+/g, ' '), text = texts.find(t => flat(t.text.de) === name)?.text.en; return text ? flat(text) : readJson<Record<string, string>>(join(STARTER, 'names.json'))[name] ?? name;
+}
 const nameOf = (film: string): string => { const words = film.replace(/-+/g, ' ').trim(); return words.charAt(0).toUpperCase() + words.slice(1); };
 
 function place(format: Format, id: string): string {

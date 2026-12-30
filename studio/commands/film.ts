@@ -61,7 +61,7 @@ export const newOne: Command<{ film: string; title?: string; from?: 'starter' | 
     film: z.string().max(60).describe('Short name for the film and its folder: small letters, digits and hyphens, for example "wissensdatenbank"'),
     title: z.string().optional().describe('Title that people see, for example "Wissensdatenbank"'),
     from: z.enum(['starter', 'empty']).optional().describe('"starter" (if left out) or "empty"'),
-    lang: z.array(z.string()).optional().describe('Languages, the main one first: ["de"] (if left out), ["en"] or ["de", "en"]. There is a voice for de and en'),
+    lang: z.array(z.string()).optional().describe('Languages, the main one first: ["en"] or ["de", "en"]. Left out: the language of the brand kit. There is a voice for de and en'),
     tall: z.string().optional().describe(`Where the tall film is shown, which decides which edges stay free: ${placesFor('tall')}. Left out: instagram-reel`),
     wide: z.string().optional().describe(`Where the wide film is shown: ${placesFor('wide')}. Left out: website`),
     brand: z.string().optional().describe('Name of the brand kit. Left out: the kit in brand/'),
@@ -108,7 +108,7 @@ lines id "l1", scene, fact, text {"de":"…"}, say? {"de":"…"} spelling for th
 texts id, role headline|label|ui|cta|note, fact, text {"de":"…"} with \\n for a new line
 cues id, at {"de":"l4"} start of line l4, "l4:sieben" that word in it, "l4:das#2" its second use
 starts id "l1", t: when the line begins
-moves id "s01.screen" (scene before the dot), name for the person, cue with off? or t, preset pop|rise|spring|calm, until?, tall and wide {"x","y","s","r","o"}: middle in pixels, size, degrees, opacity
+moves id "s01.screen" (scene before the dot), name for the person, cue with off? or t, preset pop|rise|spring|calm, until?, tall and wide {"x","y","s"?,"r"?,"o"?}: middle in pixels, size (1), degrees (0), opacity (1)
 effects id "s01.pop", kind hit|impact|whoosh|riser|pop|clack|shutter|type|tick|bell, cue with off? or t, gain? (1 is normal), pan? (-1 left to 1 right), note? (higher or lower by so many semitones), every? and count? (seconds between, how often)
 music/sections id "s01", layers of tick|kick|half|clap|hat|hat16|bass|drive|arp|pad|bell, cut (Hz)
 holds id "s03.read", from, to, why: time in which people read

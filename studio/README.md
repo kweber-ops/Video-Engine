@@ -1,6 +1,6 @@
 # Das Video-Studio
 
-Aus einem kurzen Auftrag wird ein Produktfilm: hoch für das Handy, quer für die Website, mit Stimme, Musik und Effekten. Aus denselben Szenen wird eine Produktseite, die sich beim Scrollen bewegt. Du sagst Claude Code oder GitHub Copilot, was du willst, und änderst im Studio von Hand, was du lieber selbst machst. Alles läuft auf deinem Rechner.
+Aus einem kurzen Auftrag wird ein Produktfilm: hoch für das Handy, quer für die Website, mit Stimme, Musik und Effekten. Aus denselben Szenen wird eine Produktseite, die sich beim Scrollen bewegt. Du sagst Claude Code oder GitHub Copilot, was du willst, und änderst im Studio von Hand, was du lieber selbst machst. Das Studio läuft auf deinem Rechner: Stimme, Musik, Bilder und Export brauchen keine Cloud und kosten nichts pro Film. Nur dein Assistent arbeitet online, wie immer: Was du ihm sagst und welche Dateien und Bilder er ansieht, geht an seinen Anbieter.
 
 ## Einrichten, einmal
 
@@ -61,6 +61,8 @@ Im Studio kannst du Bewegungen im Bild ziehen, an Reglern oder als Zahl einstell
 
 Wie sich eine Szene bewegt, ist Code. Das änderst du mit einem Satz an den Assistenten. Ein Klick auf eine Codezeile im Studio öffnet sie in VS Code. Schreibst du im Studio eine Notiz (Note for the assistant), liest der Assistent sie beim nächsten Schritt zuerst.
 
+**Deine Marke:** Das Repo kommt mit einer erfundenen Marke, „Muster Marke“. Ersetze sie vor dem ersten echten Film, und zwar alle Texte über die Firma: Was du stehen lässt, landet auf Knöpfen, in Links und am Fuß einer Seite. In `brand/brand.json` sind das Name und voller Name (`legalName`), Farben, Schriften, Logo, unter `copy` die Sprache deiner Filme, der Text auf dem Knopf, die Adressen (`url`, `ctaUrl`) und die Sätze zur Marke, unter `copyIn` dasselbe für andere Sprachen, unter `rules` die kleinste Schrift. Die Schriften kommen nach `brand/fonts/`, am besten als WOFF2 und mit dem Text ihrer Lizenz daneben. Das Logo kommt als SVG nach `brand/logo/`. Neben ein Zeichen schreibt das Studio den Namen (`wordmark`). Steht er schon im Logo, lass dort beide Teile leer. In `docs/facts.md` steht, was du über deine Firma sagen darfst, jede Aussage mit ihrer Quelle. `npx studio doctor` sagt, was im Kit nicht stimmt und welche Texte noch die der Beispielmarke sind. Solange eine Adresse der Beispielmarke vorkommt, bleiben im Film Prüfung 10 und auf der Seite Prüfung 2 rot. Der Beispielfilm behält seine Marke, sie liegt in `brands/muster.json`.
+
 **Eine zweite Marke:** `brand/brand.json` nach `brands/<name>.json` kopieren und die Werte ändern. Schriften und Logo sucht das Studio ab dem Ordner dieser Datei, die der eigenen Marke findet es unter `../brand/fonts/…` und `../brand/logo/…`. Es nimmt nur Dateien aus `brand/` und `brands/`, und Maße sind Zahlen ohne `px`. Dann `npx studio new <film> --brand <name>`.
 
 ## Freigeben
@@ -73,7 +75,7 @@ PIN vergessen? Lösch die Datei `key.json` im Ordner `.video-studio` deines Benu
 
 Assistenten haben keinen Befehl für Freigaben. Gib ihnen die PIN nicht, auch nicht im Chat. Ändert sich nach einer Freigabe etwas, das dazugehört, gilt sie nicht mehr, und `show` nennt den Grund.
 
-Das schützt vor Versehen. Es schützt nicht vor jemandem, der an deinem Rechner sitzt und die PIN kennt. Und eine Szene ist ein kleines Programm: Bekommst du einen Film von Fremden, lies seine Szenen oder lass sie lesen, bevor du ihn im Studio öffnest. Dasselbe gilt für Teile von 21st.dev.
+Das schützt vor Versehen. Es schützt nicht vor jemandem, der an deinem Rechner sitzt: Wer dort `key.json` löschen kann, legt eine neue PIN an. Der neue Schlüssel steht dann als weiterer Name in `studio.keys.json`, und Git zeigt ihn dir. Und eine Szene ist ein kleines Programm: Bekommst du einen Film von Fremden, lies seine Szenen oder lass sie lesen, bevor du ihn im Studio öffnest. Dasselbe gilt für Teile von 21st.dev.
 
 ## Claude Code und GitHub Copilot
 
@@ -83,7 +85,7 @@ Beide lesen dieselben Dateien, benutzen dieselben Befehle und müssen durch dies
 |---|---|
 | `AGENTS.md` | die Regeln |
 | `.claude/skills/make-film`, `make-site` | wie man einen Film und eine Seite macht |
-| `.claude/agents/reviewer.md` | der zweite Blick: sieht nur Bilder und Auftrag, nie den Code |
+| `.claude/agents/reviewer.md` | der zweite Blick: bekommt Bilder, Texte, Auftrag und Belege, nicht den Code |
 | `.claude/hooks/guard.mjs` | hält Änderungen von Hand an den Dateien des Studios auf |
 | `.mcp.json` | die Befehle des Studios als Werkzeuge im Assistenten |
 
@@ -98,7 +100,7 @@ Richtig ist: Er benutzt das Werkzeug `op`, sieht sich das Bild mit `look` an und
 Zu Claude Code:
 
 - Der Modus steht unten im Eingabefeld. „Auto“ und „Manual“ gehen beide, „Manual“ fragt vor jeder Datei. In „Plan“ ändert der Assistent nichts.
-- Für `npx studio setup` und `npx studio phone` fragt es dich in jedem Modus: Das eine lädt Programme aus dem Internet, das andere öffnet das Studio für dein Netz.
+- Vor `npx studio setup`, vor `npx studio phone` und vor einem Foto von einer Seite, die nicht auf deinem Rechner liegt, fragt es dich in jedem Modus: Das erste lädt Programme aus dem Internet, das zweite öffnet das Studio für dein Netz, das dritte klickt und tippt auf einer fremden Seite.
 - Ein Klick auf „image.jpeg“ im Chat zeigt das Bild groß. `/mcp` zeigt, ob die Werkzeuge des Studios verbunden sind.
 
 Zu Copilot:
@@ -113,7 +115,7 @@ Zu Copilot:
 ## Bevor du etwas veröffentlichst
 
 - **Stimme:** Sie kommt vom Computer. Vorschlag, keine Rechtsberatung: ein kleiner Text „Stimme mit KI erzeugt“ für mindestens drei Sekunden im Bild und die KI-Kennzeichnung der Plattform einschalten.
-- **Aussagen:** Jeder Text nennt seinen Beleg aus `facts.md`, auch die Wörter in einem Foto. Was dort nicht steht, sagt der Film nicht.
+- **Aussagen:** Jeder Text nennt seinen Beleg aus `facts.md`, auch die Wörter in einem Foto, oder er ist als „no claim“ markiert. Ob das stimmt, sieht keine Prüfung: Lies vor allem die Zahlen mit „no claim“, bevor du freigibst.
 - **Impressum und Datenschutz:** Ohne diese beiden Adressen lässt sich eine Produktseite nicht freigeben. Sag sie deinem Assistenten, er darf sie nicht raten.
 - **Teile von 21st.dev:** Der Link zum Autor bleibt auf der Seite „Lizenzen“ sichtbar, das verlangen die Bedingungen dort. Ob sie auch fertige Seiten für Kunden abdecken, ist nicht eindeutig: Frag dort schriftlich, bevor die erste Seite mit so einem Teil online geht.
 
@@ -136,13 +138,13 @@ Zu Copilot:
 
 Eine Szene ist eine kleine Funktion `draw(t, k)`: Sie zeichnet die Sekunde `t` mit dem Zeichenkasten `k`. Dieselbe Funktion läuft im Studio, im Export und auf der Produktseite.
 
-Die Engine ist eigener Code ohne fremde Pakete. Wird sie eines Tages zu viel Arbeit, zeichnet HyperFrames (Apache 2.0) dieselben Szenen ohne Änderung. `npm run test:way-out` vergleicht elf Einzelbilder eines Testfilms und lädt HyperFrames beim ersten Mal von npm. Einen Befehl für eigene Filme gibt es noch nicht.
+Die Engine ist eigener Code ohne fremde Pakete. Wird sie eines Tages zu viel Arbeit, zeichnet HyperFrames (Apache 2.0) dieselben Szenen ohne Änderung. `npm run test:way-out` vergleicht elf Einzelbilder, acht davon aus einem Testfilm, und lädt HyperFrames beim ersten Mal von npm. Einen Befehl für eigene Filme gibt es noch nicht.
 
 ## Lizenzen
 
 Kurz gefasst, keine Rechtsberatung:
 
-- **Das Studio** braucht keine Firmenlizenz. Engine, Musik und Effekte sind eigener Code, die Pakete dazu stehen unter MIT, Apache 2.0 und ähnlich freien Lizenzen.
+- **Das Studio** steht unter Apache 2.0. Engine, Musik und Effekte sind eigener Code, die Pakete dazu stehen unter MIT, Apache 2.0 und ähnlich freien Lizenzen.
 - **Die Stimmen** darfst du in Werbung benutzen: Thorsten (Deutsch) ist CC0, LJ Speech (Englisch) gemeinfrei.
 - **Piper und ffmpeg** stehen unter der GPL. Sie laufen als eigene Programme, und erst `setup` lädt sie. Deshalb gilt für `studio/voice/voice.py` ebenfalls die GPL, der Text liegt daneben in `COPYING`. Wichtig wird das nur, wenn du das Repo weitergibst. Für fertige Filme und Seiten gilt sie nicht. Zwei Pakete in `node_modules` haben eigene Bedingungen (lightningcss: MPL 2.0, libvips: LGPL 3.0), auch das zählt nur beim Weitergeben des installierten Ordners.
 - **Teile von 21st.dev** nimmt das Studio nur mit freier Lizenz (MIT, MIT-0, Apache 2.0). Quelle und Autor stehen in `projects/<film>/THIRD_PARTY.md` und auf der Seite „Lizenzen“.

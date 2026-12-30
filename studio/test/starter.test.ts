@@ -90,6 +90,12 @@ test('no check is red on a new film, and none has a hint, before and after the v
   assert.deepEqual([...await said(p), ...await said(spoken), ...await faults(spoken, 'de'), ...await faults(spoken, 'en'), ...breathless(spoken)], []);
 });
 
+// The names stand in the plan, in the layers of the studio page and, for people who cannot see, in the finished product page.
+test('the scenes and movements of an English film have English names', async () => {
+  const ALIKE = ['Logo'], names = async (lang: string[]) => { const { script, edit } = await make({ lang }, `named-${lang.join('-')}`); return [...script.scenes, ...edit.moves].map(x => x.name); };
+  const de = await names(['de', 'en']), en = await names(['en', 'de']); assert.deepEqual(en.filter((x, i) => x === de[i] && !ALIKE.includes(x)), [], 'write what these are called into studio/starter/names.json'); assert.deepEqual(await names(['en']), en);
+});
+
 test('one language and an empty film', async () => {
   const p = await make({ lang: ['en'], tall: 'instagram-reel', wide: 'youtube' }, 'only-english');
   assert.deepEqual(problems(p).filter(x => x.level === 'stop'), []);

@@ -13,7 +13,7 @@ import type { Answer, Drawing, Metrics, Shot } from './draw-page.ts';
 export interface Draw {
   shot(s: Shot): Promise<Buffer>; png(s: Shot): Promise<Buffer>;
   still(o: { format: Format; t: number; width: number }): Promise<Buffer>;
-  see(format: Format, t: number): Promise<Seen>;                                  // boxes in picture pixels
+  see(format: Format, t: number, film?: boolean): Promise<Seen>;                                  // boxes in picture pixels
   ground(format: Format, t: number): Promise<string>;
   same(format: Format, a: number, b: number): Promise<boolean>;
   needs(scenes: string[], what?: 'words'): Promise<string[]>;
@@ -37,7 +37,7 @@ export async function withDrawing<T>(p: Project, film: Film, use: (d: Draw) => P
     await ask(tab, 'open', { film, scenes: sceneUrls(p) });
     const bytes = async (s: Promise<string>): Promise<Buffer> => Buffer.from(await s, 'base64');
     return await use({
-      shot: s => bytes(ask(tab, 'shot', s)), png: s => bytes(ask(tab, 'shot', { ...s, type: 'png' })), still: o => bytes(ask(tab, 'still', o)), see: (f, t) => ask(tab, 'see', f, t), ground: (f, t) => ask(tab, 'ground', f, t), same: (f, a, b) => ask(tab, 'same', f, a, b),
+      shot: s => bytes(ask(tab, 'shot', s)), png: s => bytes(ask(tab, 'shot', { ...s, type: 'png' })), still: o => bytes(ask(tab, 'still', o)), see: (f, t, film) => ask(tab, 'see', f, t, film), ground: (f, t) => ask(tab, 'ground', f, t), same: (f, a, b) => ask(tab, 'same', f, a, b),
       needs: (ids, what) => ask(tab, 'needs', ids, ...(what ? [what] as const : [])), picture: async url => { const s = await ask(tab, 'picture', url); return s === null ? null : Buffer.from(s, 'base64'); }, metrics: (f, w) => ask(tab, 'metrics', f, w), widest: (t, f) => ask(tab, 'widest', t, f),
     });
   } finally { await browser?.close(); await web.close(); }
