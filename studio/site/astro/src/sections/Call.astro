@@ -1,0 +1,8 @@
+---
+import type { Block } from '../../../data.ts';
+import { whole } from '../lib/utils.ts';
+import Actions from './Actions.astro';
+interface Props { call: Block & { kind: 'call' } }
+const { call } = Astro.props;
+---
+<section class:list={['section', call.dark && 'dark']} id={call.id}><div class="call"><div><h2>{call.title}</h2>{call.text && <p class="lead" set:html={whole(call.text)} />}</div><Actions list={call.actions} /></div></section>

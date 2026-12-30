@@ -1,0 +1,15 @@
+---
+// One moment of the film as a picture. A tall window gets the tall film. `last` is what somebody sees who wants no movement or has no scripts.
+import type { For, Picture } from '../../../data.ts';
+interface Props { still: For<Picture>; last?: For<Picture>; zoom: For<number>; first?: boolean }
+const { still, last, zoom, first } = Astro.props, tall = '(orientation: portrait)', calm = ['(prefers-reduced-motion: reduce)', '(scripting: none)'];
+const sizes = (z: number, share: number) => `calc(min(100vw, ${share}svh) * ${+(4 / 3 * z).toFixed(3)})`, T = sizes(zoom.tall, 56.25), W = sizes(zoom.wide, 177.78);
+---
+<picture class="still">
+  {last && <Fragment>
+    <source media={calm.map(x => `${x} and ${tall}`).join(', ')} srcset={last.tall.set} sizes={T} width={last.tall.w} height={last.tall.h} />
+    <source media={calm.join(', ')} srcset={last.wide.set} sizes={W} width={last.wide.w} height={last.wide.h} />
+  </Fragment>}
+  <source media={tall} srcset={still.tall.set} sizes={T} width={still.tall.w} height={still.tall.h} />
+  <img src={still.wide.src} srcset={still.wide.set} sizes={W} width={still.wide.w} height={still.wide.h} alt="" decoding="async" loading={first ? 'eager' : 'lazy'} fetchpriority={first ? 'high' : undefined} />
+</picture>

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "title": "{{title}}",
+  "lang": "de",
+  "languages": ["de", "en"],
+  "bpm": 120,
+  "duration": 9.5,
+  "productBy": 0.5,
+  "scenes": [
+    { "id": "s01", "name": "das Produkt", "from": 0, "to": 3, "still": 2.6 },
+    { "id": "s02", "name": "der Klick", "from": 3, "to": 5.5, "still": 2.2 },
+    { "id": "s03", "name": "der Absender", "from": 5.5, "to": 9.5, "still": 3.4 }
+  ],
+  "lines": [
+    { "id": "l1", "scene": "s01", "fact": "none", "text": { "de": "Ihr Produkt. In Aktion.", "en": "Your product. In action." } },
+    { "id": "l2", "scene": "s02", "fact": "none", "text": { "de": "Ein Klick. Erledigt.", "en": "One click. Done." } },
+    { "id": "l3", "scene": "s03", "fact": "none", "text": { "de": "Ihr Nutzen, in einem Satz.", "en": "Your benefit, in one sentence." } }
+  ],
+  "texts": [
+    { "id": "product", "role": "headline", "fact": "none", "text": { "de": "Ihr Produkt.", "en": "Your product." } },
+    { "id": "action", "role": "headline", "fact": "none", "text": { "de": "In Aktion.", "en": "In action." } },
+    { "id": "click", "role": "headline", "fact": "none", "text": { "de": "Ein Klick.", "en": "One click." } },
+    { "id": "done", "role": "headline", "fact": "none", "text": { "de": "Erledigt.", "en": "Done." } },
+    { "id": "go", "role": "headline", "fact": "none", "text": { "de": "Ihr Nutzen,\nin einem Satz.", "en": "Your benefit,\nin one sentence." } },
+    { "id": "s03.note", "role": "note", "fact": "none", "text": { "de": "Stimme mit KI erzeugt", "en": "Voice made with AI" } }
+  ],
+  "cues": [
+    { "id": "action", "at": { "de": "l1:in", "en": "l1:in" } },
+    { "id": "done", "at": { "de": "l2:erledigt", "en": "l2:done" } }
+  ]
+}

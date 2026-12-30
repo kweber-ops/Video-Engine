@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "build": { "entry": "demo-app/src/main.tsx", "out": "demo-app/dist/app.js" },
+  "shots": [
+    { "id": "mails", "url": "demo-app/index.html?view=sources&shot=1", "size": [1600, 1000], "scale": 4, "select": "xpath=//div[text()=\"E-Mails\"]/..",
+      "hide": ["xpath=//div[text()=\"E-Mails\"]/preceding-sibling::div/div[2]", "xpath=//div[text()=\"E-Mails\"]/following-sibling::div[position()>1]"], "product": true, "fact": ["F1", "F5"] },
+    { "id": "contracts", "url": "demo-app/index.html?view=sources&shot=1", "size": [1600, 1000], "scale": 4, "select": "xpath=//div[text()=\"Verträge\"]/..",
+      "hide": ["xpath=//div[text()=\"Verträge\"]/preceding-sibling::div/div[2]", "xpath=//div[text()=\"Verträge\"]/following-sibling::div[position()>1]"], "product": true, "fact": ["F1", "F5"] },
+    { "id": "manuals", "url": "demo-app/index.html?view=sources&shot=1", "size": [1600, 1000], "scale": 4, "select": "xpath=//div[text()=\"Handbücher\"]/..",
+      "hide": ["xpath=//div[text()=\"Handbücher\"]/preceding-sibling::div/div[2]", "xpath=//div[text()=\"Handbücher\"]/following-sibling::div[position()>1]"], "product": true, "fact": ["F1", "F5"] },
+    { "id": "tables", "url": "demo-app/index.html?view=sources&shot=1", "size": [1600, 1000], "scale": 4, "select": "xpath=//div[text()=\"Excel-Listen\"]/..",
+      "hide": ["xpath=//div[text()=\"Excel-Listen\"]/preceding-sibling::div/div[2]", "xpath=//div[text()=\"Excel-Listen\"]/following-sibling::div[position()>1]"], "product": true, "fact": ["F1", "F5"] },
+    { "id": "page", "url": "demo-app/index.html?view=answer&shot=1", "size": [1600, 1000], "scale": 4, "select": "xpath=//div[starts-with(text(),\"§ 6\")]/../..", "product": true, "fact": "F5" },
+    { "id": "list", "url": "demo-app/index.html?view=sources&shot=1", "size": [1600, 1000], "scale": 4, "clip": [337, 516, 400, 249], "product": true, "fact": "F5" },
+    { "id": "mail", "url": "demo-app/index.html?view=answer&shot=1", "size": [1600, 1000], "scale": 4, "clip": [370, 606, 360, 62],
+      "hide": ["xpath=//div[starts-with(text(),\"E-Mail „\")]/preceding-sibling::span"], "product": true, "fact": "F5" },
+    { "id": "local", "url": "demo-app/index.html?view=sources&shot=1", "size": [1600, 1000], "scale": 4, "select": "xpath=//div[contains(text(),\"Lokal\")]", "product": true, "fact": "F3" }
+  ]
+}

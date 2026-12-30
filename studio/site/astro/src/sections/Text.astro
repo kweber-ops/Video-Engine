@@ -1,0 +1,7 @@
+---
+import type { Block } from '../../../data.ts';
+import { whole } from '../lib/utils.ts';
+interface Props { text: Block & { kind: 'text' } }
+const { text } = Astro.props;
+---
+<section class:list={['section', 'text', text.dark && 'dark']} id={text.id}><h2>{text.title}</h2><div class="grid gap-5">{text.paragraphs.map(x => <p class="lead" set:html={whole(x)} />)}</div></section>

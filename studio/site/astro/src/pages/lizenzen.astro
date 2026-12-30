@@ -1,0 +1,15 @@
+---
+// Whose work is on this page besides our own. 21st.dev asks for a visible link to each part.
+import data from 'studio:page';
+import Page from '../layouts/Page.astro';
+const { says } = data;
+---
+<Page title={`${says.licences} | ${data.title}`} inner>
+  <article class="papers">
+    <h1>{says.licences}</h1>
+    <p>{says.papers}</p>
+    {data.papers.map(x => <section><h2>{x.title}</h2><dl>{x.rows.map(r => <div><dt>{r.label}</dt><dd>{r.url ? <a href={r.url}>{r.text}</a> : r.text}</dd></div>)}</dl></section>)}
+    <section><h2>{says.packages}</h2><p><a href="/pakete.txt">pakete.txt</a></p></section>
+    {data.licences.map(x => <section lang="en"><h2>{x.name}</h2>{x.text.split(/\n\s*\n/).map(t => <p>{t}</p>)}</section>)}
+  </article>
+</Page>

@@ -1,0 +1,34 @@
+Video Engine
+Copyright 2026 kweber-ops and contributors
+
+Licensed under the Apache License, Version 2.0, see LICENSE. These parts of the repository have another licence:
+
+  studio/voice/voice.py
+    GPL-3.0-or-later, because it uses Piper, which is under the GPL. The text of the licence is in
+    studio/voice/COPYING. It is a program of its own: the studio starts it and exchanges files with it.
+
+  brand/fonts/, studio/test/fixtures/brand/fonts/
+    Inter, Space Grotesk and Poppins, SIL Open Font License 1.1. The licence texts with their copyright
+    notices lie beside the fonts (OFL-Inter.txt, OFL-SpaceGrotesk.txt, OFL-Poppins.txt).
+
+  projects/wissensdatenbank/site/parts/
+    Two parts of the example page, changed. MIT, Copyright (c) 2026 Mohammad Shehadeh.
+    From https://21st.dev/@mohammadshehadeh/components/comparison-03 and
+    https://21st.dev/@mohammadshehadeh/components/feature-10. See projects/wissensdatenbank/THIRD_PARTY.md.
+    The text of the licence is in studio/site/licences/MIT.txt.
+
+Not in this repository, but loaded onto the computer of the person who runs them, by "npm ci", by
+"npx studio setup", and by "npm run test:way-out":
+
+  Piper (GPL-3.0-or-later) and ffmpeg (a build under GPL-3.0-or-later), started as programs of their own
+  The other Python packages in studio/setup/requirements.txt: MIT, BSD and Apache-2.0
+  The voices Thorsten (German, CC0) and LJ Speech (English, public domain), from the collection
+  rhasspy/piper-voices (MIT)
+  Chromium (BSD and others), and the packages in package-lock.json: mostly MIT, ISC, BSD and Apache-2.0,
+  lightningcss MPL-2.0, libvips LGPL-3.0-or-later
+  HyperFrames (Apache-2.0), only for "npm run test:way-out"
+
+"Muster Marke" with its logo, its facts and the data in demo-app/ is made up for this repository.
+
+Claude Code, GitHub Copilot, Visual Studio Code, 21st.dev and the names of the platforms belong to their owners.
+This project is not connected with them.

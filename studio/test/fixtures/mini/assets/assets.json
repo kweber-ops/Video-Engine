@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "assets": [
+    { "id": "screen", "file": "screen.png", "w": 900, "h": 560, "source": "made by studio/test/helpers.ts", "product": true }
+  ]
+}

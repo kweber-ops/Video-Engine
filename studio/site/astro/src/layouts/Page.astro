@@ -1,0 +1,39 @@
+---
+// The frame of every page: head, logo, menu, foot. The colours and typefaces come from the brand kit through data.css.
+import data from 'studio:page';
+import '../styles/global.css';
+import Logo from '../sections/Logo.astro';
+
+interface Props { title: string; description?: string; inner?: boolean; dark?: boolean }
+const { title, description, inner = false, dark = false } = Astro.props, { says } = data;
+---
+<!doctype html>
+<html lang={data.lang}>
+  <head>
+    <meta charset="utf-8" />
+    {/* The browser of a reader asks nobody else, whatever a part of the page wants. So nobody else learns who reads it. */}
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; base-uri 'none'; form-action 'none'; object-src 'none'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    {description && <meta name="description" content={description} />}
+    {data.url && !inner && <Fragment><link rel="canonical" href={data.url} /><meta property="og:title" content={title} /><meta property="og:description" content={description} /><meta property="og:url" content={data.url} />{data.image && <meta property="og:image" content={new URL(data.image.slice(1), data.url).href} />}</Fragment>}
+    <link rel="icon" href={data.icon} />
+    {data.preload.map(href => <link rel="preload" as="font" type="font/woff2" href={href} crossorigin />)}
+    <style is:inline set:html={data.css} />
+    <script is:inline>document.documentElement.classList.add('live');</script>
+  </head>
+  <body>
+    <div class="page">
+      <a class="skip button" href="#inhalt">{says.skip}</a>
+      <header class:list={['top', dark && 'on-dark']}>
+        <Logo dark={dark} href={inner ? '/' : data.home.to} label={inner ? says.back : data.home.label} />
+        {!inner && data.nav.length > 0 && <nav aria-label={says.menu}><ul>{data.nav.map(x => <li><a href={x.to}>{x.label}</a></li>)}</ul></nav>}
+      </header>
+      <main id="inhalt" tabindex="-1"><slot /></main>
+      <footer class="foot">
+        <p class="note">{data.name}</p>
+        <ul>{data.legal.map(x => <li><a href={x.to}>{x.label}</a></li>)}{!inner && <li><a href="/lizenzen/">{says.licences}</a></li>}</ul>
+      </footer>
+    </div>
+  </body>
+</html>

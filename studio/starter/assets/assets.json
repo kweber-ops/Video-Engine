@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "assets": [
+    { "id": "product", "file": "product.png", "w": 3200, "h": 2400, "source": "placeholder of the studio, replace it with a real screen or photo", "product": true }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "studio": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["studio/cli/studio.mjs", "mcp"],
+      "timeout": 1800000,
+      "alwaysLoad": true,
+      "deferTools": "never",
+      "tools": ["*"]
+    }
+  }
+}

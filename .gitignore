@@ -1,0 +1,15 @@
+node_modules/
+__pycache__/
+.DS_Store
+.env
+.env.*
+# The studio: drafts, built pages, half-written files
+out/
+.studio/
+demo-app/dist/
+projects/*/site/dist/
+projects/*/site/.astro/
+projects/*/.lock
+projects/**/.*.tmp
+renders/.*.tmp
+/.*.tmp

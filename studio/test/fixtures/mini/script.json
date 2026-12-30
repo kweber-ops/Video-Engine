@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "title": "Mini",
+  "lang": "de",
+  "languages": ["de", "en"],
+  "bpm": 120,
+  "duration": 6,
+  "productBy": 1,
+  "scenes": [
+    { "id": "s01", "name": "der Ort", "from": 0, "to": 3, "still": 2.5 },
+    { "id": "s02", "name": "die Frage", "from": 3, "to": 6, "still": 2.5 }
+  ],
+  "lines": [
+    { "id": "l1", "scene": "s01", "fact": "F1", "text": { "de": "Alles an einem Ort.", "en": "All in one place." } },
+    { "id": "l2", "scene": "s02", "fact": "F2", "text": { "de": "Per Frage durchsuchbar.", "en": "Just ask it." } }
+  ],
+  "texts": [
+    { "id": "place", "role": "headline", "fact": "F1", "text": { "de": "Alles an einem Ort.", "en": "All in one place." } },
+    { "id": "ask", "role": "headline", "fact": "F2", "text": { "de": "Per Frage\ndurchsuchbar.", "en": "Just\nask it." } },
+    { "id": "contracts", "role": "label", "fact": "none", "text": { "de": "Verträge", "en": "Contracts" } },
+    { "id": "question", "role": "ui", "fact": "none", "text": { "de": "Wo steht das?", "en": "Where is it?" } }
+  ],
+  "cues": [
+    { "id": "place", "at": { "de": "l1:alles", "en": "l1:all" } },
+    { "id": "ask", "at": { "de": "l2:frage", "en": "l2:ask" } }
+  ]
+}

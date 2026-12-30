@@ -1,0 +1,21 @@
+{
+  "enabledMcpjsonServers": ["studio"],
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|Monitor|mcp__studio__.*|studio-.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.mjs"],
+            "bash": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.mjs\"",
+            "powershell": "node \"$env:CLAUDE_PROJECT_DIR/.claude/hooks/guard.mjs\"",
+            "timeout": 20,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

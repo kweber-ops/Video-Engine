@@ -1,0 +1,15 @@
+[
+  { "do": "add", "at": "lines", "item": { "id": "l4", "scene": "s03", "fact": "none", "text": { "de": "Mit der Stelle im Vertrag.", "en": "With the clause to prove it." }, "speed": { "de": 0.88 } } },
+  { "do": "add", "at": "texts", "item": { "id": "source", "role": "headline", "fact": "none", "text": { "de": "Mit der Stelle\nim Vertrag.", "en": "With the clause\nto prove it." } } },
+  { "do": "add", "at": "texts", "item": { "id": "s03.note", "role": "note", "fact": "none", "text": { "de": "Beispieldaten", "en": "Sample data" } } },
+  { "do": "add", "at": "starts", "item": { "id": "l4", "t": 0.2 } },
+  { "do": "add", "at": "moves", "item": { "id": "s03.card", "name": "Karte oben", "t": -2, "preset": "calm", "tall": { "x": 540, "y": 917, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1325, "y": 315, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s03.low", "name": "Karte unten", "t": -2, "preset": "calm", "tall": { "x": 540, "y": 1715, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1325, "y": 1023, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s03.source", "name": "Mit der Stelle im Vertrag.", "t": -0.25, "preset": "rise", "tall": { "x": 65, "y": 420, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 480, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s03.near", "name": "Näher heran", "t": 0.1, "preset": "calm", "tall": { "x": 540, "y": 917, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1325, "y": 315, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s03.mark", "name": "Rahmen", "t": 1.5, "preset": "calm", "tall": { "x": 540, "y": 917, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1325, "y": 315, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s03.note", "name": "Hinweis", "t": -2, "preset": "calm", "tall": { "x": 65, "y": 1214, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 914, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "effects", "item": { "id": "s03.go", "kind": "whoosh", "t": 0.1, "gain": 0.4 } },
+  { "do": "add", "at": "effects", "item": { "id": "s03.frame", "kind": "tick", "t": 1.5, "gain": 0.5 } },
+  { "do": "add", "at": "music/sections", "item": { "id": "s03", "layers": ["kick", "clap", "hat", "bass", "pad"], "cut": 1500 } }
+]

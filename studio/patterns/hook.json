@@ -1,0 +1,14 @@
+[
+  { "do": "add", "at": "lines", "item": { "id": "l1", "scene": "s01", "fact": "none", "text": { "de": "Welche Kündigungsfrist hat der Wartungsvertrag Halle 3?", "en": "What is the notice period for Hall 3?" }, "say": { "de": "Welche Kündigungs-frist hat der Wartungs-vertrag Halle 3?" }, "speed": { "de": 0.88 } } },
+  { "do": "add", "at": "texts", "item": { "id": "question", "role": "headline", "fact": "none", "text": { "de": "Welche Kündigungsfrist hat der Wartungsvertrag Halle 3?", "en": "What is the notice period for Hall 3?" } } },
+  { "do": "add", "at": "texts", "item": { "id": "s01.note", "role": "note", "fact": "none", "text": { "de": "Beispieldaten", "en": "Sample data" } } },
+  { "do": "add", "at": "cues", "item": { "id": "first", "at": { "de": "l1:welche", "en": "l1:what" } } },
+  { "do": "add", "at": "cues", "item": { "id": "last", "at": { "de": "l1:3", "en": "l1:3" } } },
+  { "do": "add", "at": "starts", "item": { "id": "l1", "t": 0.35 } },
+  { "do": "add", "at": "moves", "item": { "id": "s01.question", "name": "Das erste Wort der Frage", "cue": "first", "off": 0, "preset": "calm", "tall": { "x": 65, "y": 330, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 340, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s01.spoken", "name": "Das letzte Wort der Frage", "cue": "last", "off": 0.25, "preset": "calm", "tall": { "x": 65, "y": 330, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 340, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s01.card", "name": "Das Feld", "t": -0.35, "preset": "spring", "tall": { "x": 540, "y": 1042, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1325, "y": 190, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s01.low", "name": "Was durchsucht wird", "t": -0.25, "preset": "spring", "tall": { "x": 540, "y": 1715, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1325, "y": 773, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s01.note", "name": "Hinweis", "t": -2, "preset": "calm", "tall": { "x": 65, "y": 1214, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 914, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "effects", "item": { "id": "s01.keys", "kind": "type", "t": 0.35, "gain": 0.3, "every": 0.12, "count": 22 } }
+]

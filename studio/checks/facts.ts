@@ -1,0 +1,65 @@
+// Check 10: every text says which fact it comes from, or that it claims nothing. That goes for the words in a photo as well.
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Seen } from '../engine/seen.ts';
+import type { Asset, Film } from '../engine/types.ts';
+import { readJson } from '../project/json.ts';
+import { StudioError } from '../project/paths.ts';
+import type { Project } from '../project/read.ts';
+import { count, quote } from './pace.ts';
+import type { Finding, Result } from './finding.ts';
+
+interface Claim { where: string; text: string; fact: unknown; at?: number }
+
+export function facts(p: Project, film: Film, seen: Seen[]): Result {
+  const page = join(p.dir, 'page.json'), broken: Finding[] = [], shown = new Map<string, number | undefined>(), all: Claim[] = [
+    ...p.script.lines.map(l => ({ where: 'the line', text: l.text[film.lang] ?? l.id, fact: l.fact, at: film.lines.find(x => x.id === l.id)?.at })),
+    ...p.script.texts.map(t => ({ where: 'the text', text: t.text[film.lang] ?? t.id, fact: t.fact, at: seen.find(s => s.texts.some(x => x.id === t.id))?.t })),
+  ];
+  for (const s of seen) for (const x of s.things) if (x.kind === 'picture' && !shown.has(x.id)) shown.set(x.id, s.t);
+  if (existsSync(page)) try { const json = readJson(page); all.push(...onPage(json)); for (const id of picturesIn(json)) if (!shown.has(id)) shown.set(id, undefined); } catch (e) {
+    if (!(e instanceof StudioError)) throw e;
+    broken.push({ key: 'page', text: `the file ${e.message}.`, fix: 'Repair it, until then nobody can say which facts the product page names.' });
+  }
+  const brand = Object.entries(p.brand.texts).filter(([, text]) => text).map(([name]) => `brand.${name}`), known = new Set<unknown>(['none', ...p.facts.map(f => f.id), ...brand]);
+  const items = all.flatMap(({ where, text, fact, at }, i): Finding[] => {
+    if (known.has(fact)) return [];
+    const kit = /^brand\./.test(`${fact}`);
+    return [{
+      key: `${i}`, ...(at === undefined ? {} : { at }), text: `${where} ${quote(text)} ${fact ? `names the fact ${fact}, which is not in ${kit ? 'the brand kit' : 'facts.md'}` : 'names no fact'}.`,
+      fix: `${kit ? `Possible are ${brand.join(', ')}` : fact ? `Add ${fact} to facts.md with its source` : 'Name the fact it comes from'}, or write "none" if the text claims nothing.`,
+    }];
+  });
+  const photos = p.assets.filter(a => a.words?.length && shown.has(a.id)), of = (a: Asset): string[] => [a.fact ?? []].flat();
+  for (const a of photos) {
+    const at = shown.get(a.id), strange = of(a).filter(f => !known.has(f)), about = { key: `photo ${a.id}`, ...(at === undefined ? {} : { at }) };
+    if (!of(a).length) items.push({
+      ...about, text: `the photo "${a.id}" shows words and names no fact: ${wordsOf(a)}.`,
+      fix: `The film says these words as well. Write "fact": "F1" beside this photo in assets/shots.json (several as a list, "none" if they claim nothing), then: npx studio shoot ${p.film} ${a.id}. What no fact covers does not belong into the picture: "hide": ["<selector>"] leaves it out, "select" photographs a smaller part.`,
+    });
+    else if (strange.length) items.push({ ...about, text: `the photo "${a.id}" names the fact ${strange.join(', ')}, which is not in facts.md.`, fix: `Add ${strange.join(', ')} to facts.md with its source, or correct "fact" in assets/shots.json, then: npx studio shoot ${p.film} ${a.id}` });
+  }
+  const none = all.filter(x => x.fact === 'none').length + photos.filter(a => of(a).join() === 'none').length, total = all.length + photos.length;
+  return { found: broken.length ? 'page.json is broken' : items.length ? `${items.length} of ${total} without a fact` : `${count(all.length, 'text')}${photos.length ? ` and ${count(photos.length, 'photo')}` : ''}${none ? `, ${none} of them claim nothing` : ''}`, items: [...broken, ...items] };
+}
+
+/** The first words that can be read in a photo, for one sentence. What stands there twice is said once. */
+export function wordsOf(a: Asset, most = 4): string {
+  const all = [...new Set((a.words ?? []).map(w => w.text))];
+  return `${all.slice(0, most).map(quote).join(', ')}${all.length > most ? ` and ${all.length - most} more` : ''}`;
+}
+
+/** The pictures of the film that a part of the product page shows. */
+const picturesIn = (v: unknown): string[] => (typeof v === 'string' ? (v.startsWith('asset:') ? [v.slice(6)] : []) : typeof v === 'object' && v ? Object.values(v).flatMap(picturesIn) : []);
+
+/** The texts of the product page. They stand anywhere in page.json, also deep inside the parts, each beside its fact. */
+function onPage(page: unknown): Claim[] {
+  const out: Claim[] = [], walk = (v: unknown, where: string): void => {
+    if (typeof v !== 'object' || !v) return;
+    const x = v as Record<string, unknown>, words = [x.text, x.title, x.label].find(w => typeof w === 'string') as string | undefined;
+    if (!Array.isArray(v) && (typeof x.text === 'string' || 'fact' in x)) out.push({ where, text: words ?? '', fact: x.fact });
+    for (const y of Object.values(x)) walk(y, typeof x.id === 'string' && typeof x.kind === 'string' ? `page.json, section "${x.id}":` : where);
+  };
+  walk(page, 'page.json:');
+  return out;
+}

@@ -1,0 +1,13 @@
+[
+  { "do": "add", "at": "texts", "item": { "id": "before", "role": "headline", "fact": "none", "text": { "de": "Vorher.", "en": "Before." } } },
+  { "do": "add", "at": "texts", "item": { "id": "after", "role": "headline", "fact": "none", "text": { "de": "Nachher.", "en": "After." } } },
+  { "do": "add", "at": "texts", "item": { "id": "s06.note", "role": "note", "fact": "none", "text": { "de": "Beispieldaten", "en": "Sample data" } } },
+  { "do": "add", "at": "moves", "item": { "id": "s06.card", "name": "Karte oben", "t": -2, "preset": "calm", "tall": { "x": 540, "y": 917, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1325, "y": 315, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s06.low", "name": "Karte unten", "t": -2, "preset": "calm", "tall": { "x": 540, "y": 1715, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1325, "y": 1023, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s06.before", "name": "Vorher.", "t": -0.25, "until": 1.65, "preset": "rise", "tall": { "x": 65, "y": 450, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 480, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s06.edge", "name": "Die Kante läuft", "t": 1.2, "preset": "calm", "tall": { "x": 540, "y": 917, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1325, "y": 315, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s06.after", "name": "Nachher.", "t": 1.6, "preset": "calm", "tall": { "x": 65, "y": 450, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 480, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s06.note", "name": "Hinweis", "t": -2, "preset": "calm", "tall": { "x": 65, "y": 1214, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 914, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "effects", "item": { "id": "s06.run", "kind": "whoosh", "t": 1.2, "gain": 0.4 } },
+  { "do": "add", "at": "music/sections", "item": { "id": "s06", "layers": ["kick", "hat", "bass", "pad"], "cut": 1200 } }
+]

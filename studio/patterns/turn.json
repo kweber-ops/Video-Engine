@@ -1,0 +1,7 @@
+[
+  { "do": "add", "at": "texts", "item": { "id": "sides", "role": "headline", "fact": "none", "text": { "de": "Von allen\nSeiten.", "en": "From every\nside." } } },
+  { "do": "add", "at": "moves", "item": { "id": "s08.product", "name": "Das Produkt", "t": -0.3, "preset": "calm", "tall": { "x": 540, "y": 1230, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1325, "y": 560, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s08.sides", "name": "Von allen Seiten.", "t": -0.25, "preset": "rise", "tall": { "x": 65, "y": 470, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 480, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "effects", "item": { "id": "s08.round", "kind": "whoosh", "t": 0, "gain": 0.3 } },
+  { "do": "add", "at": "music/sections", "item": { "id": "s08", "layers": ["kick", "hat", "bass", "pad"], "cut": 1200 } }
+]

@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "colors": {
+    "paper": "background",
+    "card": "surface",
+    "ink": "foreground",
+    "muted": "foregroundMuted",
+    "accent": "primary",
+    "accent2": "primaryBright",
+    "onAccent": "onPrimary",
+    "night": "dark.background",
+    "nightCard": "dark.surface",
+    "onNight": "dark.foreground"
+  },
+  "volume": { "voice": 1, "music": 0.6, "effects": 0.75 },
+  "moves": [
+    { "id": "s01.screen", "name": "Bildschirm", "t": 0.05, "preset": "spring", "tall": { "x": 540, "y": 790, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1300, "y": 540, "s": 1, "r": 0, "o": 1 } },
+    { "id": "s01.place", "name": "Alles an einem Ort.", "cue": "place", "off": -0.05, "preset": "rise", "tall": { "x": 540, "y": 400, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 140, "y": 480, "s": 1, "r": 0, "o": 1 } },
+    { "id": "s01.contracts", "name": "Verträge", "t": 1.5, "preset": "pop", "tall": { "x": 540, "y": 1130, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1300, "y": 890, "s": 1, "r": 0, "o": 1 } },
+    { "id": "s02.field", "name": "Suchfeld", "t": 0.1, "preset": "spring", "tall": { "x": 540, "y": 900, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1300, "y": 540, "s": 1, "r": 0, "o": 1 } },
+    { "id": "s02.ask", "name": "Per Frage durchsuchbar.", "cue": "ask", "off": -0.1, "preset": "rise", "tall": { "x": 540, "y": 470, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 140, "y": 480, "s": 1, "r": 0, "o": 1 } }
+  ],
+  "starts": [
+    { "id": "l1", "t": 0.3 },
+    { "id": "l2", "t": 0.3 }
+  ],
+  "effects": [
+    { "id": "s01.hit", "kind": "hit", "t": 0, "gain": 0.6 },
+    { "id": "s01.pop", "kind": "pop", "t": 1.5, "gain": 0.6 },
+    { "id": "s02.typing", "kind": "type", "t": 0.5, "gain": 0.3, "every": 0.0625, "count": 13 },
+    { "id": "s02.bell", "kind": "bell", "t": 2, "gain": 0.4 }
+  ],
+  "music": {
+    "chords": [[50, 57, 62, 65], [58, 62, 65, 69]],
+    "sections": [
+      { "id": "s01", "layers": ["half", "pad"], "cut": 700 },
+      { "id": "s02", "layers": ["kick", "hat", "bass", "pad"], "cut": 1200 }
+    ]
+  },
+  "holds": []
+}

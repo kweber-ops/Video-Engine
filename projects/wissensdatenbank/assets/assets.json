@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "assets": [
+    { "id": "mails", "file": "mails.png", "w": 1164, "h": 848, "source": "demo-app/index.html?view=sources&shot=1, 2026-12-30", "product": true, "fact": ["F1", "F5"] },
+    { "id": "contracts", "file": "contracts.png", "w": 1164, "h": 848, "source": "demo-app/index.html?view=sources&shot=1, 2026-12-30", "product": true, "fact": ["F1", "F5"] },
+    { "id": "manuals", "file": "manuals.png", "w": 1160, "h": 848, "source": "demo-app/index.html?view=sources&shot=1, 2026-12-30", "product": true, "fact": ["F1", "F5"] },
+    { "id": "tables", "file": "tables.png", "w": 1164, "h": 848, "source": "demo-app/index.html?view=sources&shot=1, 2026-12-30", "product": true, "fact": ["F1", "F5"] },
+    { "id": "page", "file": "page.png", "w": 2116, "h": 3196, "source": "demo-app/index.html?view=answer&shot=1, 2026-12-30", "product": true, "fact": "F5" },
+    { "id": "local", "file": "local.png", "w": 936, "h": 64, "source": "demo-app/index.html?view=sources&shot=1, 2026-12-30", "product": true, "fact": "F3" },
+    { "id": "list", "file": "list.png", "w": 1600, "h": 996, "source": "demo-app/index.html?view=sources&shot=1, 2026-12-30", "product": true, "fact": "F5" },
+    { "id": "mail", "file": "mail.png", "w": 1440, "h": 248, "source": "demo-app/index.html?view=answer&shot=1, 2026-12-30", "product": true, "fact": "F5" }
+  ]
+}

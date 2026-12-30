@@ -1,0 +1,452 @@
+{
+  "version": 1,
+  "lang": "de",
+  "title": {
+    "text": "Wissensdatenbank | Muster Marke",
+    "fact": "none"
+  },
+  "description": {
+    "text": "Die Wissensdatenbank findet Antworten in Ihren E-Mails, Verträgen, Handbüchern und Excel-Listen, immer mit Fundstelle.",
+    "fact": "F8"
+  },
+  "nav": [
+    {
+      "label": "So funktioniert es",
+      "to": "#antwort"
+    },
+    {
+      "label": "Wo die KI läuft",
+      "to": "#daten-2"
+    },
+    {
+      "label": "Häufige Fragen",
+      "to": "#fragen"
+    }
+  ],
+  "legal": [],
+  "sections": [
+    {
+      "id": "start",
+      "kind": "hero",
+      "scene": "s01",
+      "title": {
+        "text": "Ihr Wissen, per Frage durchsuchbar.",
+        "fact": "F4"
+      },
+      "text": {
+        "text": "Die Wissensdatenbank findet Antworten in Ihren E-Mails, Verträgen, Handbüchern und Excel-Listen, immer mit Fundstelle.",
+        "fact": "F8"
+      },
+      "note": {
+        "text": "Demo mit Beispieldaten",
+        "fact": "F5"
+      },
+      "actions": [
+        {
+          "label": {
+            "text": "Kostenloses Erstgespräch",
+            "fact": "brand.cta"
+          },
+          "to": "https://mustermarke.example/kontakt"
+        },
+        {
+          "label": {
+            "text": "Film ansehen",
+            "fact": "none"
+          },
+          "to": "#film"
+        }
+      ],
+      "place": {
+        "wide": {
+          "at": [
+            960,
+            540
+          ],
+          "to": [
+            0.5,
+            0.53
+          ]
+        },
+        "tall": {
+          "at": [
+            540,
+            473
+          ],
+          "to": [
+            0.5,
+            0.31
+          ]
+        }
+      }
+    },
+    {
+      "id": "antwort",
+      "kind": "scenes",
+      "scenes": [
+        "s02",
+        "s03"
+      ],
+      "screens": 5,
+      "describe": "Vier Arten von Unterlagen liegen durcheinander: E-Mails, Verträge, Handbücher und Excel-Listen. Sie ordnen sich zu vier Quellen, und bei ihnen steht ein Suchfeld. Darin steht die Frage: Welche Kündigungsfrist hat der Wartungsvertrag Halle 3? Alle vier Quellen werden durchsucht, und der Vertrag öffnet sich. Die Antwort lautet: 3 Monate zum Quartalsende. Im Vertrag Halle 3, Seite 4, werden die Worte markiert, aus denen sie stammt: mit einer Frist von drei Monaten zum Ende eines Kalenderquartals.",
+      "note": {
+        "text": "Demo mit Beispieldaten",
+        "fact": "F5"
+      },
+      "place": {
+        "wide": {
+          "at": [
+            960,
+            540
+          ],
+          "to": [
+            0.5,
+            0.53
+          ]
+        },
+        "tall": {
+          "at": [
+            540,
+            473
+          ],
+          "to": [
+            0.5,
+            0.31
+          ]
+        }
+      },
+      "beats": [
+        {
+          "at": 0.045,
+          "title": {
+            "text": "Eine Frage.",
+            "fact": "F4"
+          },
+          "text": {
+            "text": "In einem ganzen Satz, wie Sie eine Kollegin fragen würden.",
+            "fact": "F4"
+          }
+        },
+        {
+          "at": 0.27,
+          "title": {
+            "text": "Ein Ort.",
+            "fact": "F1"
+          },
+          "text": {
+            "text": "Eine Suche geht durch alle vier Quellen.",
+            "fact": "F1"
+          }
+        },
+        {
+          "at": 0.47,
+          "title": {
+            "text": "Eine Antwort.",
+            "fact": "F2"
+          },
+          "text": {
+            "text": "Auf Ihre Frage, nicht auf ein Stichwort.",
+            "fact": "F4"
+          }
+        },
+        {
+          "at": 0.633,
+          "title": {
+            "text": "Und die Fundstelle dazu.",
+            "fact": "F2"
+          },
+          "text": {
+            "text": "Dokument, Seite, Wortlaut. So prüfen Sie selbst nach.",
+            "fact": "F2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "beispiele",
+      "kind": "part",
+      "part": "question-grid",
+      "props": {
+        "title": {
+          "text": "So fragen Sie Ihre Unterlagen",
+          "fact": "F4"
+        },
+        "place": {
+          "text": "Fundstelle",
+          "fact": "F2"
+        },
+        "tiles": [
+          {
+            "wide": true,
+            "question": {
+              "text": "Verlängert sich der Vertrag, wenn niemand kündigt?",
+              "fact": "F13"
+            },
+            "answer": {
+              "text": "Ja, automatisch um weitere 12 Monate.",
+              "fact": "F13"
+            },
+            "source": {
+              "text": "E-Mail „Rückfrage Vertragslaufzeit“ vom 12.03.2025",
+              "fact": "F13"
+            }
+          },
+          {
+            "question": {
+              "text": "Wie oft werden die Anlagen in Halle 3 gewartet?",
+              "fact": "F12"
+            },
+            "answer": {
+              "text": "Zweimal im Jahr.",
+              "fact": "F12"
+            },
+            "source": {
+              "text": "Wartungsvertrag Halle 3, Seite 4, § 6",
+              "fact": "F12"
+            }
+          },
+          {
+            "question": {
+              "text": "Wann wird die Wartung in Rechnung gestellt?",
+              "fact": "F12"
+            },
+            "answer": {
+              "text": "Quartalsweise im Voraus.",
+              "fact": "F12"
+            },
+            "source": {
+              "text": "Wartungsvertrag Halle 3, Seite 4, § 8",
+              "fact": "F12"
+            }
+          },
+          {
+            "wide": true,
+            "question": {
+              "text": "Seit wann läuft der Wartungsvertrag?",
+              "fact": "F12"
+            },
+            "answer": {
+              "text": "Seit dem 1. Januar 2024.",
+              "fact": "F12"
+            },
+            "source": {
+              "text": "Wartungsvertrag Halle 3, Seite 4, § 7 Absatz 1",
+              "fact": "F12"
+            }
+          }
+        ],
+        "note": {
+          "text": "Demo mit Beispieldaten",
+          "fact": "F5"
+        }
+      }
+    },
+    {
+      "id": "unterschied",
+      "kind": "part",
+      "part": "comparison",
+      "props": {
+        "title": {
+          "text": "Was sich beim Suchen ändert",
+          "fact": "none"
+        },
+        "before": {
+          "label": {
+            "text": "Heute",
+            "fact": "none"
+          },
+          "items": [
+            {
+              "text": "Sie suchen viermal: im Postfach, in den Verträgen, in Handbüchern und in Excel.",
+              "fact": "none"
+            },
+            {
+              "text": "Sie müssen wissen, wie die Datei heißt.",
+              "fact": "none"
+            },
+            {
+              "text": "Sie lesen, bis Sie die Stelle gefunden haben.",
+              "fact": "none"
+            }
+          ]
+        },
+        "after": {
+          "label": {
+            "text": "Mit der Wissensdatenbank",
+            "fact": "none"
+          },
+          "items": [
+            {
+              "text": "Sie suchen einmal, an einem Ort.",
+              "fact": "F1"
+            },
+            {
+              "text": "Sie müssen nur wissen, was Sie fragen wollen.",
+              "fact": "F4"
+            },
+            {
+              "text": "Die Stelle steht neben der Antwort.",
+              "fact": "F2"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "daten",
+      "kind": "scenes",
+      "scenes": [
+        "s04"
+      ],
+      "screens": 3.2,
+      "describe": "Eine Firma bei Nacht: ein Bürohaus und daneben ein Schrank mit Servern, beide dunkel. Zuerst gehen im Bürohaus die Lichter an: im eigenen Haus. Dann wird es dort dunkler, und die Server leuchten: auf einem eigenen Server in Deutschland.",
+      "place": {
+        "wide": {
+          "at": [
+            960,
+            1080
+          ],
+          "to": [
+            0.5,
+            0.95
+          ]
+        },
+        "tall": {
+          "at": [
+            540,
+            1920
+          ],
+          "to": [
+            0.5,
+            0.92
+          ]
+        }
+      },
+      "beats": [
+        {
+          "at": 0,
+          "title": {
+            "text": "Und wo läuft die KI?",
+            "fact": "none"
+          }
+        },
+        {
+          "at": 0.14,
+          "title": {
+            "text": "Bei Ihnen vor Ort.",
+            "fact": "F3"
+          },
+          "text": {
+            "text": "Die KI läuft lokal, im eigenen Haus.",
+            "fact": "F3"
+          }
+        },
+        {
+          "at": 0.565,
+          "title": {
+            "text": "Oder auf einem eigenen Server.",
+            "fact": "F3"
+          },
+          "text": {
+            "text": "Nicht in Ihrem Haus, aber in Deutschland.",
+            "fact": "F3"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fragen",
+      "kind": "questions",
+      "title": {
+        "text": "Häufige Fragen",
+        "fact": "none"
+      },
+      "items": [
+        {
+          "q": {
+            "text": "Gehen unsere Unterlagen an einen KI-Anbieter?",
+            "fact": "none"
+          },
+          "a": {
+            "text": "Nein, mit lokaler KI nicht. Fragen und Unterlagen bleiben auf dem Rechner, auf dem die KI läuft.",
+            "fact": "F6"
+          }
+        },
+        {
+          "q": {
+            "text": "Welche KI steckt dahinter?",
+            "fact": "none"
+          },
+          "a": {
+            "text": "Frei verfügbare Sprachmodelle. Sie laufen in Ihrem Haus oder auf einem eigenen Server in Deutschland.",
+            "fact": "F11"
+          }
+        },
+        {
+          "q": {
+            "text": "Wer richtet das ein, und wer betreibt es?",
+            "fact": "none"
+          },
+          "a": {
+            "text": "Beides machen wir. Wir richten alles ein und betreuen es danach weiter.",
+            "fact": "F9"
+          }
+        },
+        {
+          "q": {
+            "text": "Was kostet das Erstgespräch?",
+            "fact": "none"
+          },
+          "a": {
+            "text": "Nichts. Es dauert 30 Minuten, per Video oder bei Ihnen im Büro.",
+            "fact": "F7"
+          }
+        }
+      ]
+    },
+    {
+      "id": "wir",
+      "kind": "text",
+      "title": {
+        "text": "Wissensdatenbanken für kleine und mittlere Unternehmen",
+        "fact": "F10"
+      },
+      "paragraphs": [
+        {
+          "text": "Muster Marke arbeitet für kleine und mittlere Unternehmen: vor Ort in der Region, überall sonst per Video.",
+          "fact": "F10"
+        }
+      ]
+    },
+    {
+      "id": "film",
+      "kind": "film",
+      "title": {
+        "text": "Vom Papierstapel zur Fundstelle",
+        "fact": "none"
+      },
+      "describe": "Der Film zur Wissensdatenbank: vier Arten von Unterlagen, eine Frage, die Antwort mit Fundstelle und der Ort, an dem die KI läuft."
+    },
+    {
+      "id": "kontakt",
+      "kind": "call",
+      "title": {
+        "text": "Was würden Sie zuerst fragen?",
+        "fact": "none"
+      },
+      "text": {
+        "text": "30 Minuten, per Video oder bei Ihnen im Büro.",
+        "fact": "F7"
+      },
+      "actions": [
+        {
+          "label": {
+            "text": "Kostenloses Erstgespräch",
+            "fact": "brand.cta"
+          },
+          "to": "https://mustermarke.example/kontakt"
+        }
+      ]
+    }
+  ]
+}

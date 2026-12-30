@@ -1,0 +1,22 @@
+{
+  "version": "2.0.0",
+  "inputs": [
+    { "id": "openStudio", "type": "command", "command": "workbench.action.browser.open",
+      "args": { "url": "http://localhost:4400/", "openToSide": false, "reuseUrlFilter": "http://localhost:4400/**" } }
+  ],
+  "tasks": [
+    {
+      "label": "studio: server", "type": "process", "command": "node", "args": ["studio/cli/studio.mjs", "open", "--stay"], "isBackground": true,
+      "runOptions": { "instanceLimit": 1, "instancePolicy": "silent" },
+      "presentation": { "reveal": "silent", "panel": "dedicated", "focus": false },
+      "problemMatcher": { "owner": "studio", "pattern": { "regexp": "^studio error: (.*)$", "message": 1 },
+        "background": { "activeOnStart": true, "beginsPattern": "^studio: starting", "endsPattern": "^studio(?:: ready| error:)" } }
+    },
+    {
+      "label": "studio: open", "type": "process", "command": "node", "args": ["-e", "0", "${input:openStudio}"],
+      "dependsOn": ["studio: server"], "dependsOrder": "sequence",
+      "runOptions": { "runOn": "folderOpen", "reevaluateOnRerun": true },
+      "presentation": { "reveal": "never", "panel": "shared", "close": true }, "problemMatcher": []
+    }
+  ]
+}

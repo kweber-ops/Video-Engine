@@ -1,0 +1,17 @@
+{
+  "instagram-reel":     { "format": "tall", "safe": { "top": 269, "right": 227, "bottom": 672, "left": 65 },  "feed": true,  "maxSeconds": 180,  "source": "https://www.facebook.com/business/help/980593475366490", "sourceType": "own" },
+  "instagram-reel-ad":  { "format": "tall", "safe": { "top": 269, "right": 227, "bottom": 672, "left": 65 },  "feed": true,  "maxSeconds": 900,  "source": "https://www.facebook.com/business/help/980593475366490", "sourceType": "official" },
+  "instagram-story":    { "format": "tall", "safe": { "top": 269, "right": 227, "bottom": 672, "left": 65 },  "feed": true,  "maxSeconds": 60,   "source": "https://www.facebook.com/business/help/980593475366490", "sourceType": "official" },
+  "facebook-reel":      { "format": "tall", "safe": { "top": 269, "right": 227, "bottom": 672, "left": 65 },  "feed": true,  "maxSeconds": null, "source": "https://www.facebook.com/business/help/980593475366490", "sourceType": "official" },
+  "tiktok":             { "format": "tall", "safe": { "top": 240, "right": 300, "bottom": 660, "left": 120 }, "feed": true,  "maxSeconds": 3600, "source": "https://ads.tiktok.com/help/article/tiktok-auction-in-feed-ads", "sourceType": "own" },
+  "tiktok-ad":          { "format": "tall", "safe": { "top": 240, "right": 300, "bottom": 660, "left": 120 }, "feed": true,  "maxSeconds": 600,  "source": "https://ads.tiktok.com/help/article/tiktok-auction-in-feed-ads", "sourceType": "official" },
+  "youtube-short":      { "format": "tall", "safe": { "top": 288, "right": 192, "bottom": 672, "left": 48 },  "feed": true,  "maxSeconds": 180,  "source": "https://support.google.com/google-ads/answer/13547298", "sourceType": "official" },
+  "linkedin-feed-tall": { "format": "tall", "safe": { "top": 260, "right": 210, "bottom": 560, "left": 112 }, "feed": true,  "maxSeconds": 600,  "source": "https://www.linkedin.com/help/linkedin/answer/a548372", "sourceType": "official" },
+  "phone-feeds":        { "format": "tall", "safe": { "top": 288, "right": 300, "bottom": 672, "left": 120 }, "feed": true,  "maxSeconds": 60,   "source": "https://www.facebook.com/business/help/980593475366490", "sourceType": "own" },
+  "linkedin-feed-wide": { "format": "wide", "safe": { "top": 54,  "right": 96,  "bottom": 54,  "left": 96 },  "feed": true,  "maxSeconds": 600,  "source": "https://tech.ebu.ch/docs/r/r095.pdf", "sourceType": "own" },
+  "youtube":            { "format": "wide", "safe": { "top": 60,  "right": 96,  "bottom": 130, "left": 96 },  "feed": false, "maxSeconds": 900,  "source": "https://tech.ebu.ch/docs/r/r095.pdf", "sourceType": "own" },
+  "youtube-ad":         { "format": "wide", "safe": { "top": 183, "right": 162, "bottom": 387, "left": 38 },  "feed": false, "maxSeconds": null, "source": "https://support.google.com/google-ads/answer/13547298", "sourceType": "official" },
+  "website":            { "format": "wide", "safe": { "top": 100, "right": 96,  "bottom": 100, "left": 96 },  "feed": false, "maxSeconds": null, "source": "https://tech.ebu.ch/docs/r/r095.pdf", "sourceType": "own" },
+  "presentation":       { "format": "wide", "safe": { "top": 54,  "right": 96,  "bottom": 54,  "left": 96 },  "feed": false, "maxSeconds": null, "source": "https://tech.ebu.ch/docs/r/r095.pdf", "sourceType": "own" },
+  "trade-fair":         { "format": "wide", "safe": { "top": 54,  "right": 96,  "bottom": 54,  "left": 96 },  "feed": true,  "maxSeconds": null, "source": "https://tech.ebu.ch/docs/r/r095.pdf", "sourceType": "own" }
+}

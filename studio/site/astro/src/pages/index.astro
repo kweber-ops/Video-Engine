@@ -1,0 +1,14 @@
+---
+import data from 'studio:page';
+import Page from '../layouts/Page.astro';
+import Call from '../sections/Call.astro';
+import Film from '../sections/Film.astro';
+import Part from '../sections/Part.astro';
+import Questions from '../sections/Questions.astro';
+import Take from '../sections/Take.astro';
+import Text from '../sections/Text.astro';
+---
+<Page title={data.title} description={data.description} dark={data.blocks[0]!.dark}>
+  {data.blocks.map(b => b.kind === 'take' ? <Take take={b} /> : b.kind === 'film' ? <Film film={b} /> : b.kind === 'text' ? <Text text={b} /> : b.kind === 'questions' ? <Questions questions={b} /> : b.kind === 'call' ? <Call call={b} /> : <Part part={b} />)}
+</Page>
+<script>import '../film/scroll.ts';</script>

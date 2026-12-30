@@ -1,0 +1,103 @@
+// The first page of a new film, made of what is known already: its scenes, the lines that are spoken, the facts and the brand kit.
+import { existsSync } from 'node:fs';
+import { SIZE, type Fact, type Film, type Format } from '../engine/types.ts';
+import { brandFile } from '../project/brand.ts';
+import { replaceFiles } from '../project/events.ts';
+import { filmFor } from '../project/film.ts';
+import { readJson, toText } from '../project/json.ts';
+import { StudioError } from '../project/paths.ts';
+import type { Project } from '../project/read.ts';
+import { drafts } from '../render/export.ts';
+import { withDrawing, type Draw } from './draw.ts';
+import { solid, type Box } from './geometry.ts';
+import { pageFile, pageProblems, type Page, type Placing, type Section, type Words } from './page.ts';
+import { isDark } from './prepare.ts';
+
+const FORMATS = Object.keys(SIZE) as Format[], none = (text: string): Words => ({ text, fact: 'none' });
+const SAYS = {
+  de: { shows: 'Der Film zeigt', then: ' nacheinander', how: 'So funktioniert es', film: 'Der Film', whole: 'Der ganze Film', more: 'Gut zu wissen' },
+  en: { shows: 'The film shows', then: ' one after the other', how: 'How it works', film: 'The film', whole: 'The whole film', more: 'Good to know' },
+};
+
+/** What is in a scene: the room that its things take, and whether its ground is dark. */
+interface Inside { id: string; dark: boolean; box: Record<Format, Box | null> }
+
+async function lookInside(film: Film, d: Draw): Promise<Inside[]> {
+  const out: Inside[] = [];
+  for (const s of film.scenes) {
+    // The scene that shows only the lines of the brand is the sender. The page has its own foot for that.
+    const { texts } = await d.see('wide', s.still); if (texts.length && texts.every(t => t.id.startsWith('brand.'))) continue;
+    const box = {} as Inside['box'];
+    for (const f of FORMATS) {
+      const seen: Box[] = []; for (let t = s.from + .25; t < s.to; t += .25) for (const x of solid(film, await d.see(f, t))) seen.push(x.box);
+      box[f] = seen.length ? seen.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]) : null;
+    }
+    out.push({ id: s.id, dark: isDark(await d.ground('wide', (s.from + s.to) / 2)), box });
+  }
+  return out;
+}
+
+/** Puts the film where it leaves room for the words: above it in a tall window, above or beside it in a wide one. */
+function placeFor(list: Inside[]): Record<Format, Placing> {
+  const around = (f: Format): Box => { const all = list.flatMap(x => x.box[f] ?? []), n = (i: number): number[] => all.filter((_, k) => k % 4 === i), { w, h } = SIZE[f]; return [Math.max(0, Math.min(...n(0))), Math.max(0, Math.min(...n(1))), Math.min(w, Math.max(...n(2))), Math.min(h, Math.max(...n(3)))]; };
+  const round = (n: number): number => Math.round(n), share = (n: number): number => +n.toFixed(2);
+  const [, top, , bottom] = around('tall'), tall: Placing = { at: [540, round(top)], to: [.5, .38] }, most = 1920 * .6 / (bottom - top); if (most < 1) tall.zoom = share(most);
+  const [l, t, r, b] = around('wide'), high = b - t; let wide: Placing;
+  if (l > 1920 * .4) wide = { at: [960, 540], to: [.5, .5] };                                            // the words stand beside it
+  else if (t > 1080 * .3 && high < 1080 * .62) wide = { at: [960, round(t)], to: [.5, .42] };          // the words stand above it
+  else { const zoom = Math.min(1, 1920 * .54 / (r - l), 1080 * .84 / high); wide = { zoom: share(zoom), at: [round((l + r) / 2), round((t + b) / 2)], to: [share(.96 - (r - l) * zoom / 1920 / 2), .5] }; }
+  return { tall, wide };
+}
+
+/** Writes page.json. Everything in it can be changed by hand afterwards. */
+export async function newPage(p: Project): Promise<string> {
+  const file = pageFile(p), lang = p.script.lang, film = filmFor(p, lang), say = SAYS[lang === 'de' ? 'de' : 'en'], brand = film.brand, { cta, ctaDetail, claim, tagline, url } = { ...brand.texts, ...brand.textsIn[lang] };
+  if (existsSync(file)) throw new StudioError('page-exists', `The film "${p.film}" already has a page: projects/${p.film}/page.json. Nothing was changed.`, `Change that file, then: npx studio site ${p.film} build --ahead`);
+  const useful = (await withDrawing(p, film, d => lookInside(film, d))).filter(x => x.box.tall || x.box.wide);
+
+  /** A fact as it stands in a page: facts.md is typed with the straight marks of a keyboard. */
+  const printed = (f: Fact): Words => ({ text: f.text.replace(/"([^"]+)"/g, lang === 'de' ? '„$1“' : '“$1”'), fact: f.id });
+  const used = new Set<string>(), fact = (id: string | undefined): Words | undefined => { const f = p.facts.find(x => x.id === id); return f && !used.has(f.id) ? (used.add(f.id), printed(f)) : undefined; };
+  const lines = film.lines.map(l => ({ scene: l.scene, text: l.text, fact: p.script.lines.find(x => x.id === l.id)!.fact })), proven = lines.filter(l => p.facts.some(f => f.id === l.fact)), last = proven.at(-1);
+  const title: Words = last ? { text: last.text, fact: last.fact } : tagline ? { text: tagline, fact: 'brand.tagline' } : none(film.title);
+  const told = (id: string): Words => { const l = proven.find(x => x.scene === id) ?? lines.find(x => x.scene === id); return l ? { text: l.text, fact: l.fact } : none(film.scenes.find(s => s.id === id)!.name); };
+  const noted = p.script.texts.find(t => t.role === 'note'), note = noted?.text[lang] ? { note: { text: noted.text[lang].replace(/\n/g, ' '), fact: noted.fact } } : {}, more = (w: Words, id: string | undefined): { text?: Words } => { const f = fact(id); return f && !repeats(w.text, f.text) ? { text: f } : {}; };
+  const contact = readJson<{ copy: { ctaUrl?: string } }>(brandFile(p.root, p.brief.brand)).copy.ctaUrl ?? url, step = cta && contact ? [{ label: { text: cta, fact: 'brand.cta' }, to: /^https:/.test(contact) ? contact : `https://${contact}` }] : [];
+
+  const [hero, ...rest] = useful, sections: Section[] = [], runs: Inside[][] = [];
+  for (const x of rest) if (runs.at(-1)?.[0]!.dark === x.dark) runs.at(-1)!.push(x); else runs.push([x]);
+  sections.push({ id: 'start', kind: 'hero', title, ...more(title, hero && (proven.find(l => l.scene === hero.id) ?? proven[0])?.fact), actions: step, ...(hero ? { scene: hero.id, place: placeFor([hero]), ...note } : {}) });
+  for (const [i, run] of runs.entries()) {
+    const all = run.reduce((n, x) => n + secondsOf(film, x.id), 0); let gone = 0;
+    const beats = run.map(x => { const w = told(x.id), at = +(gone / all).toFixed(3); gone += secondsOf(film, x.id); return { at, title: w, ...more(w, w.fact) }; });
+    sections.push({ id: i ? `film-${i + 1}` : 'ablauf', kind: 'scenes', scenes: run.map(x => x.id), screens: +Math.min(5, Math.max(2.5, 1.5 + all * .4)).toFixed(1), describe: `${say.shows}${run.length > 1 ? say.then : ''}: ${run.map(x => film.scenes.find(s => s.id === x.id)!.name).join(', ')}.`, place: placeFor(run), beats, ...note });
+  }
+  if (drafts(p).some(x => x.lang === lang)) sections.push({ id: 'film', kind: 'film', title: none(say.whole), describe: `${film.title}: ${film.scenes.map(s => s.name).join(', ')}.` });
+  const left = p.facts.filter(f => !used.has(f.id) && f.id !== title.fact && !proven.some(l => l.fact === f.id));
+  if (left.length) sections.push({ id: 'mehr', kind: 'text', title: none(say.more), paragraphs: left.map(printed) });
+  const end = [['claim', claim], ['tagline', tagline]].find(([, t]) => t && t !== title.text);
+  if (step.length) sections.push({ id: 'kontakt', kind: 'call', title: end ? { text: end[1]!, fact: `brand.${end[0]}` } : none(film.title), ...(ctaDetail ? { text: { text: `${ctaDetail}.`, fact: 'brand.ctaDetail' } } : {}), actions: step });
+
+  const nav = sections.flatMap(s => (s.kind === 'scenes' && s.id === 'ablauf' ? [{ label: say.how, to: '#ablauf' }] : s.kind === 'film' ? [{ label: say.film, to: '#film' }] : []));
+  const page: Page = { version: 1, lang, title: none(`${film.title} | ${brand.name}`), description: p.facts[0] ? printed(p.facts[0]) : title, nav, legal: [], sections };
+  await replaceFiles([[file, toText(page)]]);
+  return file;
+}
+/** "Antwort mit Fundstelle." needs no "Jede Antwort kommt mit Fundstelle." below it. Only the beginning of a word counts, because German words change at their end. */
+function repeats(title: string, text: string): boolean {
+  const words = (s: string): string[] => (s.toLowerCase().match(/\p{L}{4,}/gu) ?? []).map(w => w.slice(0, 5)), said = words(title), all = words(text);
+  return said.every(w => all.includes(w)) && all.filter(w => !said.includes(w)).length < 4;
+}
+const secondsOf = (film: Film, id: string): number => { const s = film.scenes.find(x => x.id === id)!; return s.to - s.from; };
+
+/** What no program can know about this page. Whoever goes on with it gets this as a list. */
+export function stillNeeded(p: Project, page: Page): string[] {
+  const out: string[] = [], [hero] = page.sections, facts = page.sections.find(s => s.kind === 'text');
+  if (hero?.kind === 'hero') out.push(`The headline is "${hero.title.text}" Does it say what the product does for the reader, in words they would use themselves?`);
+  for (const s of page.sections) if (s.kind === 'scenes') out.push(`"${s.id}" shows ${s.scenes.join(', ')} while the reader scrolls. Its ${s.beats.length > 1 ? `${s.beats.length} beats are only what the film says there. Look at each one` : 'one beat is only what the film says there. Look at it'}, and move "at" to the moment in which the picture shows it.`);
+  out.push(facts ? `"${facts.id}" only lists the facts that no scene tells. Make them answers to questions that a customer really asks ("kind": "questions"), and leave out what helps nobody.` : 'Nobody asks anything yet. Three or four questions that a customer really asks, each with a straight answer, help more than another claim ("kind": "questions").');
+  if (!page.sections.some(s => s.kind === 'film')) out.push(`The film itself is not on the page, because it has not been exported yet. After npx studio export ${p.film} add { "id": "film", "kind": "film", "title": { "text": "…", "fact": "none" }, "describe": "…" }.`);
+  if (!page.sections.some(s => s.kind === 'call')) out.push('Nobody can do anything on this page: the brand kit names no step to take ("cta") or no address for it. Add a section of the kind "call".');
+  out.push(...pageProblems(p, page).filter(x => x.code === 'legal-missing').map(x => x.text), 'As soon as it is clear where the page will stand, write that address as "url". Only then a message with the link shows a picture.');
+  return out;
+}

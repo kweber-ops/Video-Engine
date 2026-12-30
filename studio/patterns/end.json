@@ -1,0 +1,15 @@
+[
+  { "do": "add", "at": "lines", "item": { "id": "l5", "scene": "s04", "fact": "none", "text": { "de": "Ihr Wissen, per Frage durchsuchbar.", "en": "Your knowledge, one question away." }, "say": { "de": "Ihr Wissen, per Frage durrch-suchbar." }, "speed": { "de": 0.88 } } },
+  { "do": "add", "at": "texts", "item": { "id": "benefit", "role": "headline", "fact": "none", "text": { "de": "Ihr Wissen,\nper Frage\ndurchsuchbar.", "en": "Your knowledge,\none question\naway." } } },
+  { "do": "add", "at": "texts", "item": { "id": "s04.note", "role": "note", "fact": "none", "text": { "de": "Beispieldaten, KI-Stimme", "en": "Sample data, AI voice" } } },
+  { "do": "add", "at": "starts", "item": { "id": "l5", "t": 0.3 } },
+  { "do": "add", "at": "moves", "item": { "id": "s04.card", "name": "Karte", "t": -2, "preset": "calm", "tall": { "x": 540, "y": 1615, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1480, "y": 590, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s04.logo", "name": "Logo", "t": 0.5, "preset": "rise", "tall": { "x": 214, "y": 990, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 256, "y": 146, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s04.benefit", "name": "Der Nutzen", "t": -0.35, "preset": "rise", "tall": { "x": 65, "y": 450, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 394, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s04.cta", "name": "Knopf", "t": 0.4, "preset": "pop", "tall": { "x": 540, "y": 806, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 527, "y": 671, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s04.url", "name": "Adresse", "t": 0.6, "preset": "rise", "tall": { "x": 65, "y": 1104, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 802, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s04.note", "name": "Hinweis", "t": 0.7, "preset": "calm", "tall": { "x": 65, "y": 1214, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 914, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "effects", "item": { "id": "s04.down", "kind": "whoosh", "t": 0, "gain": 0.4 } },
+  { "do": "add", "at": "effects", "item": { "id": "s04.button", "kind": "bell", "t": 0.4, "gain": 0.4 } },
+  { "do": "add", "at": "music/sections", "item": { "id": "s04", "layers": ["half", "pad", "bell"], "cut": 1800 } }
+]

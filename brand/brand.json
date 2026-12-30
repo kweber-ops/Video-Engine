@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "id": "muster",
+  "name": "Muster Marke",
+  "legalName": "Muster Marke GmbH",
+  "note": "A made-up brand. Put your own name, colours, fonts, logo and texts here, see README.md.",
+  "colors": {
+    "primary": "#1450E5",
+    "primaryBright": "#5C8DFF",
+    "primarySoft": "#9EBBFF",
+    "onPrimary": "#FFFFFF",
+    "background": "#F5F7FA",
+    "surface": "#FFFFFF",
+    "surfaceMuted": "#E7ECF3",
+    "foreground": "#101828",
+    "foregroundMuted": "#546378",
+    "border": "#D9DFE8",
+    "logoGray": "#9C9EA1",
+    "wordmarkGray": "#6D7075",
+    "success": "#22C55E",
+    "dark": {
+      "background": "#0A1020",
+      "surface": "#152237",
+      "surfaceMuted": "#1F2E47",
+      "foreground": "#F8FAFC",
+      "foregroundMuted": "#94A3B8",
+      "border": "#273449",
+      "primary": "#5C8DFF",
+      "wordmarkSecondary": "#C9D8FF"
+    }
+  },
+  "gradients": {
+    "primary": ["#1450E5", "#5C8DFF"],
+    "glowOpacity": 0.2
+  },
+  "fonts": {
+    "display": {
+      "family": "Space Grotesk",
+      "file": "fonts/SpaceGrotesk-Variable-latin.woff2",
+      "weight": "300 700",
+      "letterSpacingEm": -0.025,
+      "usage": "Headlines and numbers"
+    },
+    "logo": {
+      "family": "Poppins",
+      "files": [
+        { "file": "fonts/Poppins-500-latin.woff2", "weight": "500" },
+        { "file": "fonts/Poppins-700-latin.woff2", "weight": "700" }
+      ],
+      "usage": "Only the name beside the logo"
+    },
+    "body": {
+      "family": "Inter",
+      "file": "fonts/Inter-Variable-latin.woff2",
+      "weight": "100 900",
+      "usage": "Running text"
+    }
+  },
+  "logo": {
+    "mark": "logo/mark.svg",
+    "markOnDark": "logo/mark-on-dark.svg",
+    "appIcon": "logo/app-icon.svg",
+    "wordmark": {
+      "primary": "Muster",
+      "secondary": "Marke"
+    },
+    "minHeightPx": 56,
+    "clearSpaceRatio": 0.5
+  },
+  "copy": {
+    "kicker": "Muster Marke GmbH",
+    "claim": "Einfach fragen. Mit Fundstelle.",
+    "tagline": "Fragen statt suchen.",
+    "cta": "Kostenloses Erstgespräch",
+    "ctaDetail": "30 Minuten, kostenlos",
+    "url": "mustermarke.example",
+    "ctaUrl": "mustermarke.example/kontakt",
+    "language": "de-DE"
+  },
+  "copyIn": {
+    "en": { "claim": "Just ask. See the source.", "tagline": "Ask instead of searching.", "cta": "Book a free call", "ctaDetail": "30 minutes, free of charge" }
+  },
+  "say": {
+    "de": { "mustermarke.example": "Muster-Marke-Punkt-Exämpel" }
+  },
+  "shape": {
+    "radiusPx": 4,
+    "cardRadiusPx": 12,
+    "pillRadiusPx": 9999,
+    "accentBarHeightPx": 12
+  },
+  "motion": {
+    "fps": 30,
+    "maxTransitionFrames": 15,
+    "easing": [0.16, 1, 0.3, 1]
+  },
+  "rules": {
+    "maxWordsPerLine": 8,
+    "minFontPxAt1080p": 56,
+    "safeAreaPx": { "x": 120, "y": 100 }
+  },
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30
+  }
+}

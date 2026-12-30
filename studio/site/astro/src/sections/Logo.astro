@@ -1,0 +1,7 @@
+---
+// The wordmark is text in the typeface of the logo, with the same measures as in the film.
+import data from 'studio:page';
+interface Props { href: string; label: string; dark?: boolean }
+const { href, label, dark } = Astro.props, [one, two] = data.logo.words;
+---
+<a class="logo" href={href} aria-label={label}><img src={dark ? data.logo.onDark : data.logo.mark} alt="" width="40" height="40" /><span><b>{one}</b><span>{two}</span></span></a>

@@ -1,0 +1,16 @@
+[
+  { "do": "add", "at": "texts", "item": { "id": "step1", "role": "headline", "fact": "none", "text": { "de": "Sammeln.", "en": "Collect." } } },
+  { "do": "add", "at": "texts", "item": { "id": "step2", "role": "headline", "fact": "none", "text": { "de": "Fragen.", "en": "Ask." } } },
+  { "do": "add", "at": "texts", "item": { "id": "step3", "role": "headline", "fact": "none", "text": { "de": "Finden.", "en": "Find." } } },
+  { "do": "add", "at": "texts", "item": { "id": "s05.note", "role": "note", "fact": "none", "text": { "de": "Beispieldaten", "en": "Sample data" } } },
+  { "do": "add", "at": "moves", "item": { "id": "s05.card", "name": "Karte oben", "t": -2, "preset": "calm", "tall": { "x": 540, "y": 917, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1325, "y": 315, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s05.low", "name": "Karte unten", "t": -2, "preset": "calm", "tall": { "x": 540, "y": 1715, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1325, "y": 1023, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s05.step1", "name": "Schritt 1", "t": -0.2, "preset": "calm", "tall": { "x": 65, "y": 328, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 352, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s05.step2", "name": "Schritt 2", "t": 1.2, "preset": "calm", "tall": { "x": 65, "y": 448, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 480, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s05.step3", "name": "Schritt 3", "t": 2.4, "preset": "calm", "tall": { "x": 65, "y": 568, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 608, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s05.note", "name": "Hinweis", "t": -2, "preset": "calm", "tall": { "x": 65, "y": 1214, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 914, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "effects", "item": { "id": "s05.two", "kind": "tick", "t": 1.2, "gain": 0.5 } },
+  { "do": "add", "at": "effects", "item": { "id": "s05.three", "kind": "tick", "t": 2.4, "gain": 0.5 } },
+  { "do": "add", "at": "effects", "item": { "id": "s05.done", "kind": "tick", "t": 3.3, "gain": 0.5 } },
+  { "do": "add", "at": "music/sections", "item": { "id": "s05", "layers": ["kick", "hat", "bass", "pad"], "cut": 1200 } }
+]

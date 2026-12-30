@@ -1,0 +1,6 @@
+---
+// The step to take is a button, everything beside it a link.
+import type { Step } from '../../../data.ts';
+interface Props { list: Step[] }
+---
+{Astro.props.list.length > 0 && <p class="actions">{Astro.props.list.map((x, i) => <a class={i ? 'link' : 'button'} href={x.to}>{x.label}</a>)}</p>}

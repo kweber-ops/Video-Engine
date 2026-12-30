@@ -1,0 +1,11 @@
+---
+// The answers simply stand there: nothing to open, and a search in the page finds them.
+import type { Block } from '../../../data.ts';
+import { whole } from '../lib/utils.ts';
+interface Props { questions: Block & { kind: 'questions' } }
+const { questions } = Astro.props;
+---
+<section class:list={['section', questions.dark && 'dark']} id={questions.id}>
+  <h2>{questions.title}</h2>
+  <dl class="answers">{questions.items.map(x => <div><dt>{x.q}</dt><dd set:html={whole(x.a)} /></div>)}</dl>
+</section>

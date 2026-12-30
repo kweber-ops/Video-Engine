@@ -1,0 +1,16 @@
+---
+// The finished film. The button is a link to the file: nothing is loaded before somebody clicks, and it works without scripts.
+import data from 'studio:page';
+import type { Block } from '../../../data.ts';
+interface Props { film: Block & { kind: 'film' } }
+const { film } = Astro.props, { wide, tall } = film.video, { says } = data, shape = (v: { w: number; h: number }) => `${v.w} / ${v.h}`;
+---
+<section class:list={['section', film.dark && 'dark']} id={film.id}>
+  <h2>{film.title}</h2>
+  {film.text && <p class="lead mt-4 max-w-[38rem]">{film.text}</p>}
+  <div class="film" style={`--wide-shape:${shape(wide)};--tall-shape:${shape(tall)}`}>
+    <a class="button" href={wide.file} data-wide={wide.file} data-tall={tall.file} data-widewords={wide.subtitles} data-tallwords={tall.subtitles} data-label={says.subtitles}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z" /></svg>{says.play}</a>
+    <picture class="screen"><source media="(orientation: portrait)" srcset={tall.poster.set} sizes="100vw" /><img src={wide.poster.src} srcset={wide.poster.set} sizes="90vw" width={wide.poster.w} height={wide.poster.h} alt={film.describe} loading="lazy" decoding="async" /></picture>
+  </div>
+  <p class="note mt-4">{says.length}</p>
+</section>

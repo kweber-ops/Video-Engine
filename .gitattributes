@@ -1,0 +1,4 @@
+# The same line ends on every computer, on Windows too. Approvals count byte for byte, also for the logo.
+* text=auto eol=lf
+# The log only grows. When two versions are merged, both sides stay.
+*.jsonl text eol=lf merge=union
