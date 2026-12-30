@@ -5,9 +5,9 @@ const BEFORE = ['sources', 0.008], AFTER = ['answer', -0.01], SHOW = ['Welche KÃ
 export default {
   id: 's06',
   draw(t, k) {
-    const card = k.mo('s06.card', t), low = k.mo('s06.low', t), run = k.calm(k.clamp(k.mo('s06.edge', t).age / 0.9)), live = k.lerp(1, 1.03, k.pr(t, k.from, k.to)), seen = k.pick(640, 690);
+    const card = k.mo('s06.card', t), low = k.mo('s06.low', t), run = k.calm(k.clamp(k.mo('s06.edge', t).age / 0.9)), live = k.lerp(0.965, 0.995, k.pr(t, k.from, k.to)), seen = k.pick(640, 690);
     const [l, u, w, h] = k.crop(AFTER[0], SHOW, W, H, 68), word = { size: k.pick(230, 170), w: k.pick(950, 660), align: 'left', color: k.color.ink };
-    const show = ([photo, on], y, part) => k.put(photo, 0, y, W * live, { crop: part(on), soft: 40 });
+    const show = ([photo, on], y, part) => k.put(photo, 0, y, W * live, { crop: part(on), soft: 70 });
     const both = (pose, high, y, part) => k.card(pose, { w: W, h: high, fill: k.color.paper, r: 40, shadow: true }, () => {
       show(run < 1 ? BEFORE : AFTER, y, part);
       if (run <= 0 || run >= 1) return;

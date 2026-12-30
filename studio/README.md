@@ -14,6 +14,8 @@ npx studio doctor
 
 `setup` fragt nichts und kann jederzeit wiederholt werden. Es legt eine eigene Python-Umgebung an, lädt die deutsche Stimme, ffmpeg und den Browser, der die Bilder zeichnet. `doctor` zeigt, ob alles da ist, und nennt für jedes fehlende Teil den einen Befehl, der es holt.
 
+Wenn du willst, bekommt das Studio noch ein Ohr: `npx studio setup --ears` lädt eine Spracherkennung (250 MB), die nur auf deinem Rechner läuft. Sie hört jede Aufnahme ab, lässt Zeilen mit einem undeutlichen Wort fünfmal neu sprechen, behält die verständlichste und nennt die Wörter, die undeutlich bleiben oder erst unter Musik und Effekten verloren gehen. Ohne sie geht alles genauso, nur merkt es dann niemand, bis du den Film anhörst.
+
 **Python** nimm in Version 3.14: für Windows und Macs mit Apple-Chip von [dieser Seite](https://www.python.org/downloads/latest/python3.14/), für Intel-Macs und macOS 13 die [3.13](https://www.python.org/downloads/release/python-31317/). Nimm dort unten aus der Liste „Windows installer (64-bit)“ oder „macOS installer“. Der „Python install manager“ darüber und die große Schaltfläche auf python.org laden eine neuere, die das Studio noch nicht kennt. Schließ danach VS Code und öffne es wieder.
 
 Unter Windows:
@@ -49,6 +51,8 @@ Er fragt nach, was fehlt, und arbeitet dann in dieser Reihenfolge. Viermal brauc
 | Film | Bewegung, Musik, Effekte, zehn Prüfungen, ein zweiter Blick | **Film**, nach dem Anhören |
 | Seite (Product page) | die Produktseite aus denselben Szenen | **Seite** |
 
+Er fängt nicht bei null an: Drei Filme liegen schon fertig da, eine Frage mit Antwort und Fundstelle, etwas in Schritten, und ein Vorher und Nachher. In den, der zu eurer Geschichte passt, setzt er eure Worte und Fotos ein. Passt keiner, oder willst du etwas Eigenes, sag das dazu, dann entwirft er neu.
+
 Ein freigegebener Film liegt in `renders/`, die Seite in `projects/<film>/site/dist/`. Das ist ein Ordner mit fertigen Dateien, den jeder Webspace ausliefern kann. Die Seite lädt nichts von fremden Servern.
 
 Bist du unterwegs, sag „arbeite schon mal vor“. Dann entstehen Entwürfe, die als nicht freigegeben markiert sind. Gibst du später das letzte Standbild frei, laufen die restlichen Prüfungen von selbst, und du kannst den Film ansehen.
@@ -69,7 +73,7 @@ Wie sich eine Szene bewegt, ist Code. Das änderst du mit einem Satz an den Assi
 
 Beim ersten Mal legst du eine PIN fest, am besten acht Zeichen mit Buchstaben. Sie schützt einen Schlüssel, der nur auf deinem Rechner liegt. Damit wird jede Freigabe unterschrieben. Der öffentliche Teil steht in `studio.keys.json` im Repo, so kann jeder prüfen, wer freigegeben hat.
 
-Mit dem Plan gibst du die Zeiten der Szenen, den Takt, die Länge und die Belege frei. Texte und gesprochene Zeilen dürfen sich danach noch ändern, sie gibst du mit dem Film frei. Hinter jeder Zeile im Plan steht ihr Beleg: „F1“ führt zu ihm, „no claim“ heißt, dass sie nichts behauptet, ein rotes „source missing“, dass er fehlt. Sieh dir Zahlen mit „no claim“ genau an.
+Mit dem Plan gibst du die Zeiten der Szenen, den Takt, die Länge und die Belege frei. Texte und gesprochene Zeilen dürfen sich danach noch ändern, sie gibst du mit dem Film frei. Hinter jeder Zeile im Plan steht ihr Beleg: „F1“ führt zu ihm, „no claim“ heißt, dass sie nichts behauptet, ein rotes „source missing“, dass er fehlt. Eine Zahl braucht immer einen Beleg, sonst hält Prüfung 10 den Film auf. Bei Sätzen ohne Zahl musst du selbst hinsehen: Stimmt das „no claim“, oder ist es doch eine Behauptung?
 
 PIN vergessen? Lösch die Datei `key.json` im Ordner `.video-studio` deines Benutzerordners und leg im Studio eine neue PIN an. Was du mit der alten freigegeben hast, gilt weiter.
 
@@ -115,7 +119,7 @@ Zu Copilot:
 ## Bevor du etwas veröffentlichst
 
 - **Stimme:** Sie kommt vom Computer. Vorschlag, keine Rechtsberatung: ein kleiner Text „Stimme mit KI erzeugt“ für mindestens drei Sekunden im Bild und die KI-Kennzeichnung der Plattform einschalten.
-- **Aussagen:** Jeder Text nennt seinen Beleg aus `facts.md`, auch die Wörter in einem Foto, oder er ist als „no claim“ markiert. Ob das stimmt, sieht keine Prüfung: Lies vor allem die Zahlen mit „no claim“, bevor du freigibst.
+- **Aussagen:** Jeder Text nennt seinen Beleg aus `facts.md`, auch die Wörter in einem Foto, oder er ist als „no claim“ markiert. Eine Zahl ohne Beleg hält Prüfung 10 auf. Ob alles andere stimmt, sieht keine Prüfung: Lies vor der Freigabe vor allem die Sätze mit „no claim“ und die Zahlen in Fotos.
 - **Impressum und Datenschutz:** Ohne diese beiden Adressen lässt sich eine Produktseite nicht freigeben. Sag sie deinem Assistenten, er darf sie nicht raten.
 - **Teile von 21st.dev:** Der Link zum Autor bleibt auf der Seite „Lizenzen“ sichtbar, das verlangen die Bedingungen dort. Ob sie auch fertige Seiten für Kunden abdecken, ist nicht eindeutig: Frag dort schriftlich, bevor die erste Seite mit so einem Teil online geht.
 
@@ -145,6 +149,6 @@ Die Engine ist eigener Code ohne fremde Pakete. Wird sie eines Tages zu viel Arb
 Kurz gefasst, keine Rechtsberatung:
 
 - **Das Studio** steht unter Apache 2.0. Engine, Musik und Effekte sind eigener Code, die Pakete dazu stehen unter MIT, Apache 2.0 und ähnlich freien Lizenzen.
-- **Die Stimmen** darfst du in Werbung benutzen: Thorsten (Deutsch) ist CC0, LJ Speech (Englisch) gemeinfrei.
+- **Die Stimmen** darfst du in Werbung benutzen: Thorsten (Deutsch) ist CC0, LJ Speech (Englisch) gemeinfrei. Das Ohr, das ihnen zuhört, beruht auf einem Modell unter Apache 2.0. Die Seite, von der das Studio die umgewandelte Fassung lädt, nennt dieses Modell, aber keine eigene Lizenz.
 - **Piper und ffmpeg** stehen unter der GPL. Sie laufen als eigene Programme, und erst `setup` lädt sie. Deshalb gilt für `studio/voice/voice.py` ebenfalls die GPL, der Text liegt daneben in `COPYING`. Wichtig wird das nur, wenn du das Repo weitergibst. Für fertige Filme und Seiten gilt sie nicht. Zwei Pakete in `node_modules` haben eigene Bedingungen (lightningcss: MPL 2.0, libvips: LGPL 3.0), auch das zählt nur beim Weitergeben des installierten Ordners.
 - **Teile von 21st.dev** nimmt das Studio nur mit freier Lizenz (MIT, MIT-0, Apache 2.0). Quelle und Autor stehen in `projects/<film>/THIRD_PARTY.md` und auf der Seite „Lizenzen“.

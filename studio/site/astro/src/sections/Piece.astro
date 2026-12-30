@@ -1,0 +1,7 @@
+---
+// A piece of the film, drawn as large as it stands here. The window cuts it, what it is about stays whole.
+import type { Large } from '../../../data.ts';
+interface Props { large: Large }
+const { picture: { wide, tall }, describe } = Astro.props.large;
+---
+<div class="piece"><picture><source media="(orientation: portrait)" srcset={tall.set} sizes="100vw" width={tall.w} height={tall.h} /><img src={wide.src} srcset={wide.set} sizes="60vw" width={wide.w} height={wide.h} alt={describe} loading="lazy" decoding="async" /></picture></div>

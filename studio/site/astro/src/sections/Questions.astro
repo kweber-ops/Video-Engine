@@ -1,11 +1,12 @@
 ---
-// The answers simply stand there: nothing to open, and a search in the page finds them.
+// The answers simply stand there: nothing to open, and a search in the page finds them. Short ones are as large as in the film, long ones stand beside their headline.
 import type { Block } from '../../../data.ts';
-import { whole } from '../lib/utils.ts';
+import { head, whole } from '../lib/utils.ts';
 interface Props { questions: Block & { kind: 'questions' } }
-const { questions } = Astro.props;
+const { questions } = Astro.props, short = questions.items.every(x => x.a.length <= 60);
 ---
-<section class:list={['section', questions.dark && 'dark']} id={questions.id}>
-  <h2>{questions.title}</h2>
-  <dl class="answers">{questions.items.map(x => <div><dt>{x.q}</dt><dd set:html={whole(x.a)} /></div>)}</dl>
+<section class:list={['section', !short && 'text', questions.air, questions.dark && 'dark']} id={questions.id}>
+  <h2 set:html={head(questions.title)} />
+  <dl class:list={['answers', short && 'short']}>{questions.items.map(x => <div><dt set:html={whole(x.q)} /><dd set:html={whole(x.a)} />{x.source && <dd class="note" set:html={whole(x.source)} />}</div>)}</dl>
+  {questions.note && <p class="note">{questions.note}</p>}
 </section>

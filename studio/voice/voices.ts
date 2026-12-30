@@ -1,12 +1,13 @@
-// The voices of the studio: where they come from, who may use them, and which words they read wrong.
+// The voices of the studio: where they come from, who may use them, and which words they read wrong. And the ear that listens to them.
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BrandKit, Lang } from '../engine/types.ts';
 import { voiceDir } from '../setup/tools.ts';
 
-export interface Voice {
-  lang: Lang; name: string; licence: string; source: string;
-  files: { name: string; url: string; bytes: number; sha256: string }[];
+/** What the set-up loads from the internet. */
+export interface Download { name: string; licence: string; files: { name: string; url: string; bytes: number; sha256: string }[] }
+export interface Voice extends Download {
+  lang: Lang; source: string;
   helper: string;                                                                 // a word the reader never joins with its neighbours: voice.py measures the sounds of every other word next to it
   skip?: string;                                                                  // sounds the reader makes, but this voice never learned
   say: Record<string, string>;                                                    // words it reads wrong, with the spelling that sounds right, see hintsFor
@@ -94,12 +95,24 @@ export const VOICE_LIST: Record<string, Voice> = {
   },
 };
 
+const heard = (path: string): string => `https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/${path}`;     // one fixed state as well
+/** Says how well a spoken word is understood, see listen.py. Nobody has to have it. */
+export const EAR: Download = {
+  name: 'ear that listens to the voice', licence: 'Apache 2.0',
+  files: [                                                                        // in the order in which listen.py wants them
+    { name: 'ear-encoder.onnx', url: heard('onnx/encoder_model_quantized.onnx'), bytes: 92_326_160, sha256: 'a43a83f3c5361cd591cfa7c36f14b43cf7cb22f47a415cc14a8d557be800fa92' },
+    { name: 'ear-decoder.onnx', url: heard('onnx/decoder_model_quantized.onnx'), bytes: 155_989_346, sha256: '0486afa8eb464bf2210d07aca0cb3f5d91d3f2f01cbe47f9f1e6ff9122abaaf6' },
+    { name: 'ear-vocab.json', url: heard('vocab.json'), bytes: 1_036_584, sha256: '50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a' },
+    { name: 'ear-merges.txt', url: heard('merges.txt'), bytes: 493_869, sha256: '2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6' },
+  ],
+};
+
 /** The voice, and how it has to read the names of this brand: `say` in the brand kit. */
 export const withNames = (v: Voice, brand: Pick<BrandKit, 'say'>): Voice => ({ ...v, say: { ...v.say, ...brand.say[v.lang] } });
 /** The command that puts the voice of a language on this computer. */
 export const setupFor = (lang: Lang): string => `npx studio setup${lang === 'de' ? '' : ` --lang ${lang}`}`;
-/** Are all files of a voice here in full length? The setup also compares their fingerprints. */
-export const isHere = (v: Voice, home?: string): boolean => v.files.every(f => statSync(join(voiceDir(home), f.name), { throwIfNoEntry: false })?.size === f.bytes);
+/** Are all files of a voice or of the ear here in full length? The setup also compares their fingerprints. */
+export const isHere = (v: Download, home?: string): boolean => v.files.every(f => statSync(join(voiceDir(home), f.name), { throwIfNoEntry: false })?.size === f.bytes);
 
 // ---- words that need another spelling
 

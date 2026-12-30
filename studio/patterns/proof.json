@@ -1,0 +1,15 @@
+[
+  { "do": "add", "at": "lines", "item": { "id": "l3", "scene": "s03", "fact": "none", "text": { "de": "Wartungsvertrag Halle 3, Seite 4.", "en": "Hall 3, page 4." }, "say": { "de": "Wartungs-vertrag Halle 3, Seite 4." } } },
+  { "do": "add", "at": "texts", "item": { "id": "place", "role": "label", "fact": "none", "text": { "de": "Seite 4", "en": "Page 4" } } },
+  { "do": "add", "at": "cues", "item": { "id": "place", "at": { "de": "l3:seite", "en": "l3:page" } } },
+  { "do": "add", "at": "starts", "item": { "id": "l3", "t": 0.5 } },
+  { "do": "add", "at": "moves", "item": { "id": "s03.field", "name": "Die Frage, klein", "t": -2, "preset": "calm", "tall": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s03.card", "name": "Die Antwort macht Platz", "t": 0, "preset": "calm", "tall": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s03.page", "name": "Die Seite kommt herauf", "t": 0, "preset": "calm", "tall": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s03.marker", "name": "Der Marker läuft", "t": 0.75, "preset": "calm", "tall": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s03.place", "name": "Die Fundstelle", "cue": "place", "off": 0, "preset": "calm", "tall": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "effects", "item": { "id": "s03.up", "kind": "whoosh", "t": 0, "gain": 0.5 } },
+  { "do": "add", "at": "effects", "item": { "id": "s03.marker", "kind": "tick", "t": 0.75, "gain": 0.4 } },
+  { "do": "add", "at": "effects", "item": { "id": "s03.place", "kind": "bell", "cue": "place", "off": 0.05, "gain": 0.5 } },
+  { "do": "add", "at": "music/sections", "item": { "id": "s03", "layers": ["kick", "hat", "bass", "arp", "pad"], "cut": 1200 } }
+]

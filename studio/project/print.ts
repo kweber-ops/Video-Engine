@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Fact, Format, Lang } from '../engine/types.ts';
+import type { Fact, Format, Lang, Timing } from '../engine/types.ts';
 import { StudioError, toUrlPath } from './paths.ts';
 import type { Project } from './read.ts';
 
@@ -43,6 +43,9 @@ export const planPrint = (p: Project): string =>
 
 export const factPrint = (f: Fact): string => print([f.id, f.text.normalize('NFC'), f.source.normalize('NFC')]);
 
+/** The times of the spoken words. What the ear has noted beside them says how well they are understood and changes nothing in the film. */
+export const spokenTimes = (t: Timing | null | undefined): unknown => t && { ...t, lines: Object.fromEntries(Object.entries(t.lines).map(([id, { take: _, unclear: __, ...l }]) => [id, l])) };
+
 /** Everything one finished film is made from, and the place it is made for: that decides which part of the picture must stay free. */
 export async function sourcePrint(p: Project, lang: Lang, format: Format): Promise<string> {
   const files: Record<string, string> = {};
@@ -54,7 +57,7 @@ export async function sourcePrint(p: Project, lang: Lang, format: Format): Promi
   const { logo, fonts, ...kit } = p.brand;
   const words = { languages: undefined, lines: p.script.lines.map(l => ({ ...l, text: l.text[lang], say: l.say?.[lang], speed: l.speed?.[lang] })), texts: p.script.texts.map(t => ({ ...t, text: t.text[lang] })), cues: p.script.cues.map(c => ({ id: c.id, at: c.at[lang] })) };
   const edit = { ...p.edit, moves: p.edit.moves.map(({ tall, wide, ...m }) => ({ ...m, place: format === 'tall' ? tall : wide })) };
-  return print({ lang, format, place: p.brief.places[format], photos: p.assets.some(a => a.words) ? Object.fromEntries(p.assets.map(a => [a.id, a.words])) : undefined, script: { ...p.script, ...words }, edit, timing: p.timing[lang], kit: { ...kit, words: logo.words, track: Object.values(fonts).map(f => [f.family, f.track]) }, files });
+  return print({ lang, format, place: p.brief.places[format], photos: p.assets.some(a => a.words) ? Object.fromEntries(p.assets.map(a => [a.id, a.words])) : undefined, script: { ...p.script, ...words }, edit, timing: spokenTimes(p.timing[lang]), kit: { ...kit, words: logo.words, track: Object.values(fonts).map(f => [f.family, f.track]) }, files });
 }
 
 /** The files of a sequence: 'turn/%03d.webp' with 48 frames is turn/000.webp to turn/047.webp. */

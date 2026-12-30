@@ -6,49 +6,42 @@ argument-hint: "[film] [wish]"
 
 # Making the product page of a film
 
-The page uses the same scenes as the film. In the film the clock moves them, on the page the scroll position does. Everything people read is normal text of the page.
+On the page the scroll position moves the scenes of the film. So the film comes first: `npx studio show <film>` says whether it is far enough.
+`npx studio site <film> new` writes a first `projects/<film>/page.json`. Then, and after every change: `npx studio site <film> build --ahead` and `npx studio site <film> look`. What the build tells you is work.
 
-The film comes first: its scenes decide how the page looks. `npx studio show <film>` says whether it is far enough.
+## 1. What it says
+- A page is a conversation: what is it, how does it work, can I trust it, what does it cost me to try. Each section answers one question of the reader, or it goes out.
+- The headline says what the product does for them, in their words. One step to take, named the same everywhere.
+- Every text names a fact from `facts.md`, `none`, or its place in the brand kit, `brand.cta`. A number is always a claim. What only the page says gets a line in `facts.md` too, with its source. That does not make the film old.
 
-## 1. Start
-`npx studio site <film> new` writes a first `projects/<film>/page.json` from the plan and the facts. Build it and look at it before you change anything:
-`npx studio site <film> build --ahead`, then `npx studio site <film> look`.
+## 2. Its sections
+Each has an `id` and a `kind`: `{ "id": "satz", "kind": "sentence", "title": T }`. `T` is a text: `{ "text": "Drei Monate.", "fact": "F2" }`. `A` is a button: `{ "label": T, "to": "https://…" }`. `P` is a piece of the film, drawn large: `{ "scene": "s02", "at": 1.6, "show": "s02.field", "describe": "Das Suchfeld" }`. Its `at` counts seconds from the beginning of the scene. `show` is a name from the scene, a list of names, or a box in pixels of the film, `{ "wide": [left, top, right, bottom], "tall": […] }`. Without it you get the largest thing. `"format": "tall"` takes the tall film in every window, if the wide one shows too much or too little. `describe` is for people who cannot see it.
 
-## 2. The content
-Everything stands in `page.json`. Every text names a fact from `facts.md` or `none`, as in the film. A text of the brand kit names its place there: `"fact": "brand.cta"`. A number is always a claim. A photo in a part (`"asset:mails"`) says something as well: its fact stands in `assets/shots.json`.
+| Kind | It fits | With |
+|---|---|---|
+| `hero` | first. `name`: product and maker, above the headline | `"name": T, "title": T, "text": T, "scene": "s01", "actions": [A]` |
+| `scenes` | for how it works: two to four scenes, three to five screens | `"scenes": ["s02"], "screens": 4, "describe": "…", "beats": [{ "at": 0, "title": T, "text": T }]` |
+| `closeup` | for one detail worth a whole window | `"title": T, "text": T, "picture": P, "side": "left"` |
+| `sentence` | for the one thing to remember, in eight words | `"title": T` |
+| `compare` | if the film shows today and the product | `"title": T, "before": { "title": T, "text": T, "picture": P }, "after": { "title": T, "picture": P }` |
+| `questions` | for what real customers ask. Answers of at most 60 letters get as large as in the film | `"title": T, "items": [{ "q": T, "a": T, "source": T }]` |
+| `text` | for who stands behind it | `"title": T, "paragraphs": [T]` |
+| `film` | near the end, with a picture the page has not shown | `"title": T, "describe": "…", "picture": { "scene": "s02", "at": 2 }, "note": false` |
+| `call` | last | `"title": T, "text": T, "picture": P, "actions": [A]` |
 
-- The headline says what the product does for the reader, in their words. It is the claim of the film, not a slogan.
-- A page is a conversation: what is it, how does it work, can I trust it, what does it cost me to try. Each section answers one question that a reader has at this point. If you cannot name the question, the section goes out.
-- Pinned scenes: two to four scenes, three to five screens long. Each beat is one short title and at most two sentences, and it changes when the picture shows it. Write down for each beat what is in the picture at that moment.
-- `"at"` is the share of the section at which a beat begins, 0 to 1. A link to a beat and its still stop at its finished picture, the last calm moment before the next beat. So every beat needs one.
-- If the first words need the stage for themselves, give that beat `"alone": true`: the film waits at its first picture until the second beat. On the page this first picture has to be empty: in the scene let the things come in a little later `if (k.mode === 'page')`.
-- `"note"`, a small line at the edge of the film, exists for the hero and for pinned scenes. "Demo mit Beispieldaten" belongs there wherever sample data is shown.
-- A question in the list of questions is one that a real customer asks, with a straight answer: `{ "id": "fragen", "kind": "questions", "title": { "text": "…", "fact": "none" }, "items": [{ "q": { "text": "…", "fact": "none" }, "a": { "text": "…", "fact": "F3" } }] }`.
-- A section of text is `{ "id": "mehr", "kind": "text", "title": { "text": "…", "fact": "none" }, "paragraphs": [{ "text": "…", "fact": "F1" }] }`.
-- One step to take, named the same everywhere.
+- A beat is one short title and at most two sentences, and changes when the picture shows it. `at` is the share of the section at which it begins, the first one at 0. A link to it stops at its last calm moment, or at `stop`.
+- `"alone": true` gives the first beat the stage: the film waits at its first picture until the second one. Only quiet outlines may stand there, the rest comes in later `if (k.mode === 'page')`.
+- `"note": T` is a small line, "Demo mit Beispieldaten" wherever sample data is shown, at the lower edge, on a phone right above the film. `"noteAt": "words"` puts it below the words, `"edge"` at the lower edge everywhere.
+- `"place": { "wide": { "zoom": 1.1, "at": [960, 540], "to": [0.7, 0.5] } }` puts this point of the film there in the window. A window of the product as wide as the film needs the words above it, or nobody can read its letters: the middle of its upper edge as `at`, `"to": [0.5, 0.42]`.
+- `"air": "little"` or `"much"` changes the distance to the neighbours, `"dark": true` the ground. Dark scenes are dark by themselves, one dark part is enough. The words of a pinned section are all dark or all light, so a light and a dark scene need sections of their own.
 
-## 3. Parts from 21st.dev
-Only where a normal section is not enough, and one or two for the whole page. Search with the 21st tools if your assistant has them, or let the person choose on 21st.dev. Show the person two or three, they choose.
-Save the code of the chosen part in a file in `projects/<film>/out/`, then `npx studio part <film> <address> --code <file>`. The command reads the licence of this one part. MIT, MIT-0 and Apache-2.0 are allowed, everything else is refused. It then lists what you have to change by hand: fixed colours, English sample text, invented numbers and quotes, packages the page does not have.
-Read the code before you build the page: a part runs as a program on this computer. One that loads something, or reaches for files outside of its folder, is refused. A picture comes in through the props, in `page.json` as `"asset:<name>"`, never as an address in a class or in the styles.
-Do not collect parts automatically, the terms of 21st.dev forbid it. The link to the author stays on the page "Lizenzen". The terms do not say clearly whether finished pages for customers are covered: before the first page with such a part goes online, the person asks 21st.dev in writing.
+The film leads, large. Between its scenes and the finished film two to five sections are enough, and none looks like the one before. Not: rows of equal cards with icons, a small label above every headline, gradients as decoration, words in capitals, arrows behind every link, text that flies in. Nothing moves that the reader has not moved, except the first scene, which plays once.
 
-## 4. The look
-Colours, fonts, corners and logo come from the brand kit through the variables (`--background`, `--primary` …). No fixed colours.
+## 3. Look, check, hand over
+`npx studio site <film> look --calm` is the best picture of the whole page. Without `--calm` you see every beat, large and on a phone, with `--at ablauf@0.5` the middle of a section, with `--size 1024x768` another window. Write down the three weakest things and repair them.
+`npx studio site <film> check` measures the rest. Repair what is red, look at what is "Not red". "links" stays open until Impressum and Datenschutz stand under `"legal"`: ask the person for the addresses, never guess.
+An approval counts for exactly this build. A new recording of the voice moves the scenes: look at every beat again. Then the person looks at the page on the computer and on their phone (`npx studio phone`, needs their yes) and approves it in the studio. It is the folder `projects/<film>/site/dist/`, for any web host. You do not put it online.
 
-- The film leads, large. Text stands next to it, quiet, with room around it.
-- One part is dark, where the film is dark: pinned scenes do that by themselves, any other section with `"dark": true`. The words of a pinned section are either all dark or all light, so a light and a dark scene need sections of their own.
-- Not: rows of equal cards with icons, a small label above every headline, gradients as decoration, words in capitals, arrows behind every link, text that flies in on every section.
-- Nothing moves that the reader has not moved, except the first scene, which plays once.
-- The page loads nothing from other servers: no fonts, videos, maps or counters. That keeps it fast and the data of its visitors at home.
-
-## 5. Look and check
-`npx studio site <film> look` shows every section as a large window and as a phone. `--at ablauf@0.5` shows the section "ablauf" half way through. Look at every beat in both sizes and write down the three weakest things, as with the film.
-`npx studio site <film> check` measures facts, links, calm loading, order, narrow phones, covered text, access and weight. Repair what is red.
-The check for links stays open until the addresses of Impressum and Datenschutz stand under `"legal"`. Only the person knows them: ask, never guess.
-
-## 6. Hand over
-An approval counts for exactly this build, with all eight checks green and only approved films on the page. So after every change of `page.json`, of a part or of the film: `npx studio site <film> build --ahead`, then `npx studio site <film> check`. "Has changed since the page was built" means just that.
-A change of the film also moves the page: a new recording of the voice shifts the moments in the scenes, and then a beat can stand beside the wrong picture. Look at every beat again.
-
-Ask the person to look at the page on the computer and on their own phone (`npx studio phone`, needs their yes) and to approve it in the studio. The finished page is the folder `projects/<film>/site/dist/`. It runs from any web host and any folder. You do not put it online yourself.
+## 4. Parts from 21st.dev
+Only if no section fits, two for a page at most. Show the person two or three, they choose. Save the code in `projects/<film>/out/`, then `npx studio part <film> <address> --code <file>`: the answer says what to change and how it gets into the page, as the kind `part` with its texts in `props`. It runs as a program on this computer, so read all of it before you build. A photo comes in as `"asset:<name>"`, colours only as variables such as `--primary`.
+Never collect parts automatically, and leave the link to the author under "Lizenzen". Before the first page with a part goes online, the person asks 21st.dev in writing whether pages for customers are covered.

@@ -10,45 +10,45 @@ import type { Picture } from '../commands/types.ts';
 import { levelRows, listen, soundPicture } from '../commands/wave.ts';
 import type { Box } from '../engine/seen.ts';
 import { SIZE, type Film } from '../engine/types.ts';
-import { addEvent, type StudioEvent, type Who } from '../project/events.ts';
+import { addEvent, readEvents, type StudioEvent, type Who } from '../project/events.ts';
 import { filmFor } from '../project/film.ts';
 import { StudioError } from '../project/paths.ts';
+import { sourcePrint } from '../project/print.ts';
 import type { Project } from '../project/read.ts';
 import { withStage } from '../render/browser.ts';
-import { look } from '../render/look.ts';
+import { look, presses } from '../render/look.ts';
 import { mixFilm } from '../sound/mix.ts';
-import { answers, nameOf, roundOf, ROUNDS, type Fault, type Which } from './rounds.ts';
+import { answers, folderOf, nameOf, openRound, roundOf, ROUNDS, type Fault, type Which } from './rounds.ts';
 
 const MOST = 14, SHEETS = 4, CUTS = 5;                                            // pictures in one pack, and how many of them at most show the whole film and the changes of scene
 
 const sec = (t: number): string => String(+t.toFixed(2));
-const dirOf = (p: Project, o: Which, round: number): string => join(p.dir, 'out', 'review', `${o.format}-${o.lang}-${round}`);
 
 // ---- the pack
 
 /** Makes the folder for the round that is open. Until somebody has answered, it is the same round again. */
-export async function reviewPack(p: Project, o: Which & { say?(line: string): void; signal?: AbortSignal }): Promise<{ dir: string; round: 1 | 2; pictures: number; checks: Check[] }> {
-  const round = roundOf(p, o.format, o.lang), which: Which = { format: o.format, lang: o.lang }, film = filmFor(p, o.lang), dir = dirOf(p, which, round), missing = p.script.scenes.filter(s => !p.scenes[s.id]);
+export async function reviewPack(p: Project, o: Which & { say?(line: string): void; signal?: AbortSignal }): Promise<{ dir: string; round: 1 | 2; made: string; pictures: number; checks: Check[] }> {
+  const round = roundOf(p, o.format, o.lang), which: Which = { format: o.format, lang: o.lang }, film = filmFor(p, o.lang), dir = folderOf(p, which, round), missing = p.script.scenes.filter(s => !p.scenes[s.id]);
   if (missing.length) throw new StudioError('no-scene-file', `${missing.map(s => `scenes/${s.id}.js`).join(', ')} ${missing.length > 1 ? 'do' : 'does'} not exist yet, so there is no whole film to look at.`, 'Write the missing scenes first, .claude/skills/make-film/scenes.md shows how');
-  const step = async <T>(line: string, work: () => Promise<T>): Promise<T> => { o.signal?.throwIfAborted(); o.say?.(line); return work(); };
+  const made = await sourcePrint(p, o.lang, o.format), step = async <T>(line: string, work: () => Promise<T>): Promise<T> => { o.signal?.throwIfAborted(); o.say?.(line); return work(); };
 
   const list = await step('Drawing the whole film, the changes of scene and every scene.', () => picturesOf(p, film, which)), seen = await step('Measuring how long every text can be read.', () => readable(p, film, which));
   const { checks } = await step('Looking at the ten checks.', async () => await kept(p, which) ?? check(p, which));
   const mix = await step('Mixing the sound.', () => mixFilm(p, o.lang, { partial: true, signal: o.signal })), heard = listen(film, mix);
   list.push({ name: 'sound', ...await step('Drawing the sound.', () => soundPicture(p, film, heard)) });
 
-  for (let r = round as number; r <= ROUNDS; r++) rmSync(dirOf(p, which, r), { recursive: true, force: true, maxRetries: 5 });               // also what is left of an older second round
+  for (let r = round as number; r <= ROUNDS; r++) rmSync(folderOf(p, which, r), { recursive: true, force: true, maxRetries: 5 });               // also what is left of an older second round
   mkdirSync(dir, { recursive: true });
   const files = list.map((x, i) => { const file = join(dir, `${String(i + 1).padStart(2, '0')}-${x.name}${extname(x.path)}`); copyFileSync(x.path, file); return { file, about: x.caption }; }), paper = join(dir, 'film.md'), before = answers(p, which).at(-1);
   writeFileSync(paper, onPaper(p, film, which, seen, checks, levelRows(mix, heard.levels), mix.missing, before));
   writeFileSync(join(dir, 'task.md'), task(p, film, which, round, files, paper, !!before));
-  return { dir, round, pictures: files.length, checks };
+  return { dir, round, made, pictures: files.length, checks };
 }
 
 /** The seconds on the sheets of the whole film, as many as they have room for: evenly, and one in every press. A finger is there for 0.4 s, so a picture every half second misses it. */
 export function overview(film: Film, room: number): number[] {
-  const presses = film.effects.filter(x => x.kind === 'clack').map(x => x.at + 0.15).filter(t => t < film.duration).slice(0, 6), every = Math.max(0.5, Math.ceil(film.duration / (room - presses.length) * 4) / 4);
-  return [...Array.from({ length: Math.ceil(film.duration / every) }, (_, i) => i * every), ...presses].sort((a, b) => a - b);
+  const pressed = presses(film), every = Math.max(0.5, Math.ceil(film.duration / (room - pressed.length) * 4) / 4);
+  return [...Array.from({ length: Math.ceil(film.duration / every) }, (_, i) => i * every), ...pressed].sort((a, b) => a - b);
 }
 
 /** Sheets of the whole film, both sides of every change of scene, and every scene as large as there is room for. */
@@ -132,9 +132,9 @@ Look like somebody who meets this film for the first time, in passing, and does 
 1. Beginning: do the first two seconds show what this is about and whom it is for, and would a stranger stay?
 2. Message: can a stranger say afterwards what the product does, for whom, and what to do next? Compare it with the brief. Is the film at its end still about the same thing as at its beginning?
 3. Act: does one see how somebody does it, for example types, presses and gets something, or only the result? Does what is pressed answer at once?
-4. Texts: is one misspelled, hard to read, or broken into lines in an ugly way? Does half a sentence stand alone and make no sense? Is a small note louder than the message?
+4. Texts: in each scene, is the text that counts also the largest, and does it arrive on its own? Is a small note louder than the message? Does a sentence stand there twice? Is one misspelled, hard to read, or broken into lines in an ugly way? Does half a sentence stand alone and make no sense?
 5. Picture: is something crowded, crooked, cut off by accident, or empty for no reason, also inside of a card? Is something pasted together from pieces of different size, or an icon cut? Do cards and texts share their edges, or are there three or more?
-6. Movement, left and right of every change too: does something jump, flash or vanish without a reason, cover letters on its way, or fly across other words? Does too much happen at once? Are two scenes so alike that the change looks like a mistake?
+6. Movement, left and right of every change too: what goes on from one scene into the next, or does a scene begin as if it were another film? Does something jump, flash or vanish without a reason, cover letters on its way, or fly across other words? Does too much happen at once? Are two scenes so alike that the change looks like a mistake? Does the last picture come together at once, or in pieces with a hole?
 7. Voice and picture: does the picture show what is being said at that moment, or does a headline stand there before its picture? Do the voice and a text contradict each other?
 8. Sound: is there a hole, an effect on top of a word, a voice that does not stand clearly above the music, a beginning or an end that breaks off?
 9. Truth: is every claim, spoken or written, covered by the facts, with the same numbers? Does a picture show more than the facts say? Are real names, addresses or other private data visible?
@@ -183,12 +183,14 @@ export function readAnswer(text: string): { faults: Fault[]; verdict: string } {
   return { faults, verdict: verdict.length > LONGEST ? `${verdict.slice(0, LONGEST - 1).trimEnd()}…` : verdict };
 }
 
-/** Keeps the answer in the log, where the person reads it. That closes the round. */
-export async function reviewAnswer(p: Project, { format, lang, verdict, faults, who }: Which & { verdict: string; faults: Fault[]; who: Who }): Promise<void> {
-  const which = { format, lang }, round = roundOf(p, format, lang);
-  if (!existsSync(join(dirOf(p, which, round), 'task.md'))) throw new StudioError('no-pack', `Nobody can have looked at round ${round} yet, because its pictures have not been made.`, `npx studio review ${p.film} --format ${format}`);
+/** Keeps the answer in the log, where the person reads it. That closes the round. After the last one it is kept as well and changes nothing, and then there is no round to give back.
+ *  `made` is the film as it was drawn for the reviewer. */
+export async function reviewAnswer(p: Project, { format, lang, verdict, faults, who }: Which & { verdict: string; faults: Fault[]; who: Who }): Promise<1 | 2 | null> {
+  const which = { format, lang }, round = openRound(p, which), { made } = (readEvents(p.root, p.film).findLast(e => e.do === `review ${nameOf(which)}`)?.to ?? {}) as { made?: string };
+  if (round && !existsSync(join(folderOf(p, which, round), 'task.md'))) throw new StudioError('no-pack', `Nobody can have looked at round ${round} yet, because its pictures have not been made.`, `npx studio review ${p.film} --format ${format}`);
   await addEvent(p.root, p.film, {
-    who, role: 'review', do: `review answer ${nameOf(which)}`, to: { round, verdict, faults },
-    text: [`Reviewer, round ${round} (${format}, ${lang}): ${faults.length ? `${faults.length} fault${faults.length > 1 ? 's' : ''}` : 'no faults'}.${verdict ? ` ${verdict}` : ''}`, ...faults.map(f => `${f.at ? `${sec(f.at)} s, ` : ''}${f.where}: ${f.problem} (${f.weight}, ${f.sure})`)].join('\n'),
+    who, role: 'review', do: `review answer ${nameOf(which)}`, to: { ...(round ? { round } : {}), verdict, faults, ...(made ? { made } : {}) },
+    text: [`Reviewer, ${round ? `round ${round}` : 'after the last round'} (${format}, ${lang}): ${faults.length ? `${faults.length} fault${faults.length > 1 ? 's' : ''}` : 'no faults'}.${verdict ? ` ${verdict}` : ''}`, ...faults.map(f => `${f.at ? `${sec(f.at)} s, ` : ''}${f.where}: ${f.problem} (${f.weight}, ${f.sure})`)].join('\n'),
   });
+  return round;
 }

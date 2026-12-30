@@ -1,0 +1,13 @@
+---
+// A few words, and beside them a piece of the film as large as the window. On a phone it stands below them.
+import type { Block } from '../../../data.ts';
+import { head, own, whole } from '../lib/utils.ts';
+import Actions from './Actions.astro';
+import Piece from './Piece.astro';
+interface Props { closeup: Block & { kind: 'closeup' } }
+const { closeup: c } = Astro.props;
+---
+<section class:list={['closeup own', c.left && 'left', c.air, c.dark && 'dark']} id={c.id} style={own(c)}>
+  <div class="say" style={`--widest:${c.widest}`}><h2 set:html={head(c.title)} />{c.text && <p class="lead" set:html={whole(c.text)} />}<Actions list={c.actions} />{c.note && <p class="note">{c.note}</p>}</div>
+  <Piece large={c.large} />
+</section>

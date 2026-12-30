@@ -40,7 +40,7 @@ export async function startStudio(root: string, o: StartOptions = {}): Promise<S
     if (path === '/') { sendStart(req, res); return true; }
     if (page || path.startsWith('/page/')) { sendPage(req, res, path); return true; }
     if (path.startsWith('/files/') || path.startsWith('/kit/')) {
-      const [, film, id] = /^\/files\/([^/]+)\/scenes\/(s\d\d)\.js$/i.exec(decodeURIComponent(path)) ?? []; if (!film || !id) return false;            // there are more ways to write the same address
+      const [, film, id] = /^\/files\/([^/]+)\/scenes\/(s\d\d|shared)\.js$/i.exec(decodeURIComponent(path)) ?? []; if (!film || !id) return false;            // there are more ways to write the same address
       const code = await goodScene(root, film, id.toLowerCase(), home).catch(() => undefined); if (code === undefined) return no(asRefusal(noAddress()));
       sendScene(res, code); return true;
     }

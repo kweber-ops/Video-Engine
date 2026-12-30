@@ -1,7 +1,7 @@
 // Reads one film from disk. Nothing here writes, and nothing here judges: problems.ts does that.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Asset, BrandKit, Brief, Edit, Fact, Format, Lang, Script, Timing, Words } from '../engine/types.ts';
+import type { Asset, BrandKit, Brief, Edit, Fact, Format, Lang, Script, Timing, Words, Edge } from '../engine/types.ts';
 import { houseBrand, readBrand } from './brand.ts';
 import { readJson } from './json.ts';
 import { filmDir, StudioError } from './paths.ts';
@@ -36,7 +36,7 @@ export function readProject(root: string, film: string): Project {
     voice[lang] = brief.voice[lang] ?? VOICES[lang] ?? '';
   }
   const scenes: Project['scenes'] = {}, sceneDir = join(dir, 'scenes');
-  if (existsSync(sceneDir)) for (const f of readdirSync(sceneDir).sort()) if (/^s\d\d\.js$/.test(f)) scenes[f.slice(0, 3)] = join(sceneDir, f);
+  if (existsSync(sceneDir)) for (const f of readdirSync(sceneDir).sort()) if (/^(s\d\d|shared)\.js$/.test(f)) scenes[f.slice(0, -3)] = join(sceneDir, f);
   return {
     root, film, dir, brief, script, edit, timing, voice, scenes,
     facts: parseFacts(readText(join(dir, 'facts.md'))),
@@ -46,11 +46,11 @@ export function readProject(root: string, film: string): Project {
 }
 
 /** What stands in each photo, and where. The studio measures it when it takes the photo, so it has a file of its own beside the list that people write in. */
-export interface PhotoWords { version: 1; photos: Record<string, Words[]> }
+export interface PhotoWords { version: 1; photos: Record<string, Words[]>; boxes?: Record<string, Edge[]> }
 export function readAssets(dir: string): Asset[] {
   const list = join(dir, 'assets', 'assets.json'), read = join(dir, 'assets', 'words.json');
-  const assets = existsSync(list) ? readJson<{ assets: Asset[] }>(list).assets : [], photos: PhotoWords['photos'] = (existsSync(read) && readJson<PhotoWords>(read)?.photos) || {};
-  return assets.map(a => (Object.hasOwn(photos, a.id) ? { ...a, words: photos[a.id]! } : a));
+  const assets = existsSync(list) ? readJson<{ assets: Asset[] }>(list).assets : [], { photos = {}, boxes = {} }: Partial<PhotoWords> = (existsSync(read) && readJson<PhotoWords>(read)) || {};
+  return assets.map(a => ({ ...a, ...(Object.hasOwn(photos, a.id) ? { words: photos[a.id]! } : {}), ...(Object.hasOwn(boxes, a.id) ? { boxes: boxes[a.id]! } : {}) }));
 }
 
 const readText = (file: string): string => (existsSync(file) ? readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n') : '');

@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { isIPv4 } from 'node:net';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
-import type { Format, Lang } from '../engine/types.ts';
+import type { Asset, Format, Lang } from '../engine/types.ts';
+import { plainWord } from '../engine/words.ts';
 import { StudioError, toUrlPath } from '../project/paths.ts';
 import type { Project } from '../project/read.ts';
 import type { Draft } from '../render/export.ts';
@@ -11,7 +12,7 @@ import type { ShotList } from '../render/shoot.ts';
 import { wordsOf } from '../checks/facts.ts';
 import { answer, hintRows, langOf, many, without } from './answer.ts';
 import { ahead, film, format, lang } from './fields.ts';
-import { unusedPhotos } from './show.ts';
+import { draws, unusedPhotos } from './show.ts';
 import type { Command } from './types.ts';
 
 /** The formats the brief names a place for. Without any it is both. */
@@ -48,13 +49,15 @@ export const look: Command<{ film: string; at?: (number | string)[]; scene?: str
     if (finished && o.mode === 'page') throw new StudioError('invalid', '"draft" and "mode" do not go together: an MP4 is always the film, never the page.', `npx studio look ${film}${typed} --draft`);
     const [{ readProject }, render] = await Promise.all([import('../project/read.ts'), import('../render/look.ts')]), p = readProject(ctx.root, film), language = langOf(p, o.lang), format = o.format ?? formatsOf(p)[0]!, last = finished ? await lastDraft(p, format, language) : null;
     ctx.say(last ? `Taking pictures out of ${basename(last.draft.file)}.` : `Drawing "${film}" (${format}).`);
-    const pictures = await render.look(p, { ...o, format, lang: language, ...(at ? { at: at.map(x => (typeof x === 'number' ? x : spanOf(x)!)) } : {}), ...(zoom ? { zoom: zoom as [number, number, number, number] } : {}), ...(last ? { draft: last.draft } : {}) }), other = formatsOf(p).find(f => f !== format), whole = !at?.length && !o.scene && !o.cuts;
+    const pictures = await render.look(p, { ...o, format, lang: language, ...(at ? { at: at.map(x => (typeof x === 'number' ? x : spanOf(x)!)) } : {}), ...(zoom ? { zoom: zoom as [number, number, number, number] } : {}), ...(last ? { draft: last.draft } : {}) }), other = formatsOf(p).find(f => f !== format), whole = !at?.length && !o.scene && !o.cuts, left = [...new Set(pictures.flatMap(x => x.left ?? []))], some = left.length > 1 || / \(line .*,/.test(left[0] ?? '');
     const again = `npx studio look ${film}${typed}${o.scene ? ` --scene ${o.scene}` : ''}${o.sheet ? ' --sheet' : ''}${o.cuts ? ' --cuts' : ''}${file}${o.lang ? ` --lang ${o.lang}` : ''}${o.mode ? ` --mode ${o.mode}` : ''}`;
     return answer(ctx, film, [
       whole ? 'Read each sheet from left to right, row by row. Under each picture stand the scene, the second and the word being spoken, below that the movements that start there.' : `${many(pictures.length, 'picture')} of "${film}", ${format}.`,
       last !== null && `Taken from ${toUrlPath(ctx.root, last.draft.file)}, exported on ${new Date(last.draft.at).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' })}.`,
       !!last?.again && `The film has changed since then, so this file shows how it was. The scenes, words and movements named with the pictures belong to the film as it is now. When the film is ready, export it again: ${last.again}`,
       whole && `For details: npx studio look ${film}${file} --at <second>, or --scene ${p.script.scenes[0]?.id ?? 's01'} --sheet for one scene, or --cuts for the changes of scene.`,
+      left.length > 0 && `On the page the ${some ? 'lines' : 'line'} of k.pointer in ${left.join(' and ')} ${some ? 'are' : 'is'} left out, because ${some ? 'they point' : 'it points'} at words that stand there as normal text. If ${some ? 'they have' : 'it has'} to stay, draw ${some ? 'them' : 'it'} with k.line.`,
+      o.mode === 'page' && 'Bring the page into order before the last export: a change in a scene that is only for the page (k.mode === \'page\') makes a finished film old as well.',
       other && `This is ${format}. The same in ${other}: ${again} --format ${other}`, ...hintRows(pictures.flatMap(x => x.red ?? []), 5, true), ...hintRows(pictures.flatMap(x => x.hints ?? [])),
     ], { pictures });
   },
@@ -94,20 +97,27 @@ async function noStudio(p: Project, ids: string[]): Promise<void> {
   for (const s of Array.isArray(shots) ? shots : []) if ((!ids.length || ids.includes(s?.id)) && await isStudio(String(s?.url))) throw new StudioError('shot-url', `The photo "${s.id}" is the studio itself. What is clicked and typed there counts as done by the person, so no tool opens it.`, `Photograph the product instead: correct "url" of "${s.id}" in projects/${p.film}/assets/shots.json`);
 }
 
+/** Words that stand in a photo more than once, because a scene that points at them has to say which one is meant. */
+function twiceIn(a: Asset): string {
+  const lists = (a.words ?? []).map(b => b.text.split(' ').map(plainWord).filter(Boolean)), count = (want: string[]): number => (want.length ? lists.reduce((n, l) => n + l.filter((_, i) => want.every((w, j) => l[i + j] === w)).length, 0) : 0);
+  const said = new Set((a.words ?? []).flatMap(b => [b.text, ...b.text.split(' ').filter(w => /^\d+$/.test(plainWord(w))).map(plainWord)])), all = [...said].flatMap(t => { const n = count(t.split(' ').map(plainWord).filter(Boolean)); return n > 1 ? [`"${t}" ${n} times`] : []; });
+  return all.length ? ` More than once: ${all.slice(0, 6).join(', ')}. The second one is called '…#2'.` : '';
+}
+
 export const shoot: Command<{ film: string; ids?: string[] }> = {
   name: 'shoot', title: 'Photograph real screens of the product for the film', short: 'Photograph the product',
-  about: 'Opens the pages that projects/<film>/assets/shots.json names in an invisible browser, does the steps described there (click, type, wait), photographs the window or a part of it in high resolution, and enters the pictures into assets/assets.json. Scenes use them by their id: k.put("mails", …). Write shots.json by hand: { "version": 1, "shots": [{ "id": "mails", "url": "demo/index.html", "size": [1280, 800], "scale": 2, "select": "#list", "steps": [{ "click": "#open" }], "hide": [".badge"], "product": true, "fact": "F1" }] }. fact: where the words in the photo come from (a list, or "none"), because the film says them too. Only demo data, never real customers or secrets.',
+  about: 'Opens the pages that projects/<film>/assets/shots.json names in an invisible browser, does the steps described there, photographs the window or a part of it in high resolution, and enters the pictures into assets/assets.json. Scenes use them by their id: k.put("mails", …). Write shots.json by hand: { "version": 1, "shots": [{ "id": "mails", "url": "demo/index.html", "size": [1280, 800], "scale": 2, "around": ["Search", "Go"], "width": 430, "steps": [{ "click": "#open" }, { "type": "Hallo", "into": "input" }, { "press": "Enter" }, { "wait": "#result" }], "hide": [".badge"], "product": true, "fact": "F1" }] }. around: the smallest box with these words, a whole button, field or card. width: it gets so wide first, as on a phone. Or "select": "#list", or "clip": [left, top, width, height]. fact: the source of the words in it (a list, or "none"). A program to bundle first needs "build": { "entry": "demo/main.tsx", "out": "demo/dist/app.js" } beside "shots". Only demo data, no real customers.',
   input: z.strictObject({ film, ids: z.array(z.string()).optional().describe('Only these pictures, for example ["mails"]. Left out: all in shots.json') }),
   args: ['film', 'ids'], writes: true, tool: true,
   async run({ film, ids }, ctx) {
     const [{ readProject }, { addEvent }, render, { filesOf }, { sheets }] = await Promise.all([import('../project/read.ts'), import('../project/events.ts'), import('../render/shoot.ts'), import('../project/print.ts'), import('./sheets.ts')]), p = readProject(ctx.root, film);
     await noStudio(p, ids ?? []);
     ctx.say(`Photographing ${ids?.join(', ') ?? 'every screen in shots.json'}.`);
-    const made = await render.shoot(p, ids ?? []), used = (id: string): string[] => Object.entries(p.scenes).filter(([, f]) => new RegExp(`(['"\`])${id}\\1`).test(readFileSync(f, 'utf8'))).map(([s]) => s), silent = made.filter(a => a.words?.length && !a.fact).map(a => a.id);
+    const made = await render.shoot(p, ids ?? []), used = (id: string): string[] => Object.entries(p.scenes).filter(([, f]) => draws(readFileSync(f, 'utf8'), id)).map(([s]) => s), silent = made.filter(a => a.words?.length && !a.fact).map(a => a.id);
     await addEvent(ctx.root, film, { who: ctx.who, role: 'shots', do: 'shoot', text: `Photographed: ${made.map(a => a.id).join(', ')}` });
     return answer(ctx, film, [
       `${many(made.length, 'picture')} in projects/${film}/assets/:`,
-      ...made.map(a => `${a.id}: ${a.file}, ${a.w} x ${a.h}${a.product ? ', shows the product' : ''}, ${used(a.id).length ? `used in ${used(a.id).join(', ')}` : 'not used in a scene yet'}.${a.words?.length ? ` Its words: ${wordsOf(a, 12)} (${a.fact ? [a.fact].flat().join(', ') : 'no fact named'})` : ''}`), '',
+      ...made.map(a => `${a.id}: ${a.file}, ${a.w} x ${a.h}${a.product ? ', shows the product' : ''}, ${used(a.id).length ? `used in ${used(a.id).join(', ')}` : 'not used in a scene yet'}.${a.words?.length ? ` Its words: ${wordsOf(a, 12)} (${a.fact ? [a.fact].flat().join(', ') : 'no fact named'}).${twiceIn(a)}` : ''}`), '',
       'A scene shows one with k.put("id", x, y, width). Nothing in it may be cut off, empty or still loading: look at every picture.',
       ...made.filter(a => a.cut).map(a => `Not complete: "${a.id}" shows only ${a.cut!.window} of ${a.cut!.page} pixels, because the page is wider than its window. Make "size" at least ${a.cut!.page} wide, or photograph one part of the page with "select".`),
       ...new Set(made.flatMap(a => a.warn ?? [])), ...unusedPhotos(p),

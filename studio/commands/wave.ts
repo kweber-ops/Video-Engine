@@ -57,7 +57,7 @@ export function levelRows(mix: Mix, { scenes, lines }: Levels): string[] {
     `${one(mix.lufs)} LUFS, peak ${one(mix.peak)} dBTP. The film needs ${LOUD.lufs} LUFS and a peak of at most ${LOUD.peak} dBTP.`, '',
     'How loud in dB (0 is the most a file can hold)', `${'scene'.padEnd(26)}${['all', ...STEMS].map(x => x.padStart(9)).join('')}`,
     ...scenes.map(s => `${`${s.id} ${s.name}`.slice(0, 25).padEnd(26)}${cell(s.all)}${cell(s.voice)}${cell(s.music)}${cell(s.effects)}`),
-    ...(lines.length ? ['', `By how much the voice is louder, between 300 and 4000 Hz, where words are understood. From ${CLEAR} dB on they are easy to understand.`, ...lines.map(l => `${l.id.padEnd(5)}${`${above(l.over)}music`.padEnd(24)}${`${above(l.overEffects)}effects`.padEnd(26)}"${l.text.replace(/\s+/g, ' ')}"`)] : []),
+    ...(lines.length ? ['', `By how much the voice is louder, between 300 and 4000 Hz, where words are understood. From ${CLEAR} dB on nothing covers it. Whether the voice has spoken each word clearly, no number here can say.`, ...lines.map(l => `${l.id.padEnd(5)}${`${above(l.over)}music`.padEnd(24)}${`${above(l.overEffects)}effects`.padEnd(26)}"${l.text.replace(/\s+/g, ' ')}"`)] : []),
   ];
 }
 export const CLEAR = 10;

@@ -14,17 +14,18 @@
   },
   "volume": { "voice": 1, "music": 0.6, "effects": 0.75 },
   "moves": [
-    { "id": "s01.window", "name": "Fenster", "t": -0.3, "preset": "spring", "tall": { "x": 540, "y": 1322, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1325, "y": 720, "s": 1, "r": 0, "o": 1 } },
-    { "id": "s01.product", "name": "Ihr Produkt.", "t": -0.25, "preset": "rise", "tall": { "x": 65, "y": 356, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 424, "s": 1, "r": 0, "o": 1 } },
-    { "id": "s01.action", "name": "In Aktion.", "cue": "action", "off": -0.08, "preset": "rise", "tall": { "x": 65, "y": 516, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 536, "s": 1, "r": 0, "o": 1 } },
-    { "id": "s02.click", "name": "Ein Klick.", "t": -0.25, "preset": "rise", "tall": { "x": 65, "y": 356, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 424, "s": 1, "r": 0, "o": 1 } },
-    { "id": "s02.done", "name": "Erledigt.", "cue": "done", "off": -0.08, "preset": "rise", "tall": { "x": 65, "y": 516, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 536, "s": 1, "r": 0, "o": 1 } },
-    { "id": "s02.tick", "name": "Haken", "cue": "done", "off": 0.02, "preset": "pop", "tall": { "x": 540, "y": 1322, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1325, "y": 720, "s": 1, "r": 0, "o": 1 } },
+    { "id": "s01.window", "name": "Fenster", "t": -0.3, "preset": "spring", "tall": { "x": 540, "y": 1406, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1325, "y": 720, "s": 1, "r": 0, "o": 1 } },
+    { "id": "s01.sign", "name": "Zeichen", "t": -2, "preset": "calm", "tall": { "x": 97, "y": 301, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 152, "y": 132, "s": 1, "r": 0, "o": 1 } },
+    { "id": "s01.product", "name": "Ihr Produkt.", "t": -0.25, "preset": "rise", "tall": { "x": 65, "y": 440, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 424, "s": 1, "r": 0, "o": 1 } },
+    { "id": "s01.action", "name": "In Aktion.", "cue": "action", "off": -0.08, "preset": "rise", "tall": { "x": 65, "y": 600, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 536, "s": 1, "r": 0, "o": 1 } },
+    { "id": "s02.click", "name": "Ein Klick.", "t": -0.25, "preset": "rise", "tall": { "x": 65, "y": 440, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 424, "s": 1, "r": 0, "o": 1 } },
+    { "id": "s02.done", "name": "Erledigt.", "cue": "done", "off": -0.08, "preset": "rise", "tall": { "x": 65, "y": 600, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 536, "s": 1, "r": 0, "o": 1 } },
+    { "id": "s02.tick", "name": "Haken", "cue": "done", "off": 0.02, "preset": "pop", "tall": { "x": 540, "y": 1406, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1325, "y": 720, "s": 1, "r": 0, "o": 1 } },
     { "id": "s03.window", "name": "Fenster", "t": -2, "preset": "calm", "tall": { "x": 540, "y": 1940, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 1480, "y": 720, "s": 1, "r": 0, "o": 1 } },
-    { "id": "s03.go", "name": "Der Nutzen", "t": -0.25, "preset": "rise", "tall": { "x": 65, "y": 430, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 365, "s": 1, "r": 0, "o": 1 } },
-    { "id": "s03.cta", "name": "Knopf", "t": 0.3, "preset": "pop", "tall": { "x": 540, "y": 760, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 527, "y": 611, "s": 1, "r": 0, "o": 1 } },
-    { "id": "s03.logo", "name": "Logo", "t": 0.5, "preset": "rise", "tall": { "x": 214, "y": 960, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 256, "y": 146, "s": 1, "r": 0, "o": 1 } },
-    { "id": "s03.url", "name": "Adresse", "t": 0.5, "preset": "rise", "tall": { "x": 65, "y": 1088, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 756, "s": 1, "r": 0, "o": 1 } },
+    { "id": "s03.go", "name": "Der Nutzen", "t": -0.25, "preset": "rise", "tall": { "x": 65, "y": 564, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 365, "s": 1, "r": 0, "o": 1 } },
+    { "id": "s03.cta", "name": "Knopf", "t": 0.3, "preset": "pop", "tall": { "x": 540, "y": 872, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 527, "y": 611, "s": 1, "r": 0, "o": 1 } },
+    { "id": "s03.logo", "name": "Logo", "t": 0.1, "preset": "pop", "tall": { "x": 233, "y": 321, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 288, "y": 152, "s": 1, "r": 0, "o": 1 } },
+    { "id": "s03.url", "name": "Adresse", "t": 0.5, "preset": "rise", "tall": { "x": 65, "y": 1030, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 756, "s": 1, "r": 0, "o": 1 } },
     { "id": "s03.note", "name": "Hinweis", "t": 0.8, "preset": "calm", "tall": { "x": 65, "y": 1214, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 120, "y": 914, "s": 1, "r": 0, "o": 1 } }
   ],
   "starts": [
@@ -45,7 +46,7 @@
   "music": {
     "chords": [[50, 57, 62, 65], [46, 53, 58, 62], [53, 60, 65, 69], [48, 55, 60, 64]],
     "sections": [
-      { "id": "s01", "layers": ["half", "pad"], "cut": 800 },
+      { "id": "s01", "layers": ["tick", "half", "pad"], "cut": 700 },
       { "id": "s02", "layers": ["kick", "hat", "bass", "pad"], "cut": 1200 },
       { "id": "s03", "layers": ["half", "pad", "bell"], "cut": 1800 }
     ]

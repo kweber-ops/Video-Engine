@@ -1,8 +1,10 @@
 // The voice: what gets recorded, what stays, and whether the seconds of the words are right. Speaks for real, so it needs `npx studio setup --lang en`.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, afterEach, describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -10,17 +12,21 @@ import type { Edit, Line, Script } from '../engine/types.ts';
 import { wordsOf } from '../engine/words.ts';
 import { locked, readEvents } from '../project/events.ts';
 import type { StudioError } from '../project/paths.ts';
+import { sourcePrint } from '../project/print.ts';
 import { problems } from '../project/problems.ts';
 import { readProject, VOICES, type Project } from '../project/read.ts';
 import { forgetTools, pythonDir, run, tool, voiceDir } from '../setup/tools.ts';
 import { recordVoice, type Recorded } from '../voice/record.ts';
-import { hintsFor, VOICE_LIST } from '../voice/voices.ts';
+import { EAR, hintsFor, VOICE_LIST } from '../voice/voices.ts';
 import { change, makeRoot, readFile, type TestRoot } from './helpers.ts';
+import { furnish, speak } from './voices.ts';
 
-const made: TestRoot[] = [], before = { ...process.env }, POSIX = process.platform !== 'win32';
-after(() => Promise.all(made.map(r => r.done())));
+const made: TestRoot[] = [], home = mkdtempSync(join(tmpdir(), 'studio-test-home-')); furnish(home); process.env.STUDIO_HOME = home;              // the voices of this computer without its ear, which would listen to every recording. ear.test.ts is about that
+const before = { ...process.env }, POSIX = process.platform !== 'win32';
+after(async () => { await Promise.all(made.map(r => r.done())); rmSync(home, { recursive: true, force: true }); });
 /** Not `process.env = {...}`: a plain object does not know on Windows that Path and PATH are the same. */
-afterEach(() => { for (const k of Object.keys(process.env)) if (!(k in before)) delete process.env[k]; Object.assign(process.env, before); forgetTools(); });
+const restore = (): void => { for (const k of Object.keys(process.env)) if (!(k in before)) delete process.env[k]; Object.assign(process.env, before); forgetTools(); };
+afterEach(restore);
 
 /** The film of the tests before anybody has spoken. */
 async function silent(edit?: (s: Script) => void): Promise<TestRoot> {
@@ -32,6 +38,7 @@ async function silent(edit?: (s: Script) => void): Promise<TestRoot> {
 const script = (r: TestRoot, f: (s: Script) => void): void => change<Script>(join(r.dir, 'script.json'), f);
 const read = (r: TestRoot): Project => readProject(r.root, 'mini');
 const record = (r: TestRoot, lang = 'de', o?: Parameters<typeof recordVoice>[2]): Promise<Recorded> => recordVoice(read(r), lang, o);
+const sha256 = (x: Buffer | string): string => createHash('sha256').update(x).digest('hex');
 const states = (got: Recorded): string => got.lines.map(l => `${l.id} ${l.state}`).join(', ');
 /** Every file of the film except the log, with its content and the time it was written. */
 const files = (r: TestRoot): string[] => (readdirSync(r.dir, { recursive: true, withFileTypes: true })).filter(f => f.isFile() && f.name !== 'events.jsonl')
@@ -245,6 +252,9 @@ describe('record the voice', { concurrency: 3 }, () => {
     assert.ok(Math.abs((await record(r, 'de', { line: ['l1'] })).lines[0]!.room - (.5 - l1!.dur)) < .002);                                       // the next line comes before the end of the scene
   });
 
+  it('a line may have every name that the studio allows', async () => {
+    const r = await silent(s => { s.lines[1]!.id = 'l2.short'; }); assert.equal(states(await record(r)), 'l1 new, l2.short new'); assert.ok(existsSync(join(r.dir, 'voice/de/l2.short.wav')));
+  });
   it('what does not exist has a name', async () => {
     const r = await silent(), p = read(r);
     await assert.rejects(recordVoice(p, 'fr'), (e: StudioError) => e.code === 'no-lang' && /"fr".*de, en/.test(e.message));
@@ -253,6 +263,86 @@ describe('record the voice', { concurrency: 3 }, () => {
     await assert.rejects(recordVoice(p, 'en'), (e: StudioError) => e.code === 'no-voice' && /en_GB-somebody-high/.test(e.message) && /en_US-ljspeech-medium/.test(e.message));
   });
 
+});
+
+describe('several takes of a line', () => {
+  for (const [lang, a, b] of [['de', 'Kostenloses Erstgespräch: 20 Minuten.', 'Einfach fragen. Fertig.'], ['en', 'Your knowledge, one question away.', 'Just ask. Done.']] as const) it(`a take sounds the same whatever was spoken before it (${lang})`, async () => {
+    const { home } = await silent(), line = (id: string, text: string, take?: number, speed = .9) => ({ id, text, speed, ...(take === undefined ? {} : { take }) });
+    const calm = await speak(join(home, 'calm'), [line('a', a), line('b', b)], lang), one = await speak(join(home, 'one'), [line('a2', a, 2)], lang);
+    const all = await speak(join(home, 'all'), [line('b1', b, 1), line('a0', a, 0), line('a1', a, 1), line('b', b), line('a2', a, 2), line('a3', a, 3), line('fast', a, 2, 1.1), line('a', a)], lang);
+    for (const id of ['a', 'b']) assert.ok(all[id]!.wav.equals(calm[id]!.wav), `${id}: takes next to it change nothing`); assert.ok(all.a0!.wav.equals(calm.a!.wav), 'take 0 is the calm one');
+    assert.ok(all.a2!.wav.equals(one.a2!.wav)); assert.deepEqual(all.a2!.words, one.a2!.words);
+    const sounds = ['a', 'a1', 'a2', 'a3', 'fast'].map(id => all[id]!.wav.toString('base64')); assert.equal(new Set(sounds).size, 5, 'every take is another one');
+    for (const [id, text] of [['a1', a], ['a2', a], ['a3', a], ['fast', a], ['b1', b]] as const) {
+      const { dur, words, wav } = all[id]!; assert.deepEqual(words.map(w => w[0]), text.split(' ')); assert.ok(Math.abs((wav.length - 44) / 2 / 22050 - dur) < .001);
+      words.forEach(([w, from, to], k) => assert.ok(from >= (words[k - 1]?.[2] ?? 0) && to > from && to <= dur, `${id}: ${w} lasts from ${from} to ${to} of ${dur} s`));
+    }
+    assert.ok(all.fast!.dur < all.a2!.dur, 'the speed counts for a take as well');
+  });
+
+  it('refuses a number of a take that is none', async () => {
+    const { home } = await silent(), bad = [-1, 1.5, '2', true, null];
+    await assert.rejects(speak(home, bad.map((take, i) => ({ id: `l${i}`, text: 'Hallo.', take: take as number }))), (e: StudioError & { exit: number }) => { bad.forEach((_, i) => assert.match(e.message, new RegExp(`line "l${i}": "take" must be a whole number, 0 = calm`))); return e.exit === 2; });
+  });
+
+  /** Records with an ear that is played: `answer` is code that gets the `lines` it is asked about and returns what it says of them. */
+  async function heardBy(answer: string, r: TestRoot, o?: Parameters<typeof recordVoice>[2]): Promise<Recorded> {
+    const python = tool('python'), wrap = join(r.home, 'python'), play = join(r.home, 'play.mjs'), real = EAR.files; if (!existsSync(voiceDir(r.home))) furnish(r.home);
+    writeFileSync(play, `import { createHash } from 'node:crypto'; import { appendFileSync, existsSync, readFileSync } from 'node:fs'; const { lines } = JSON.parse(readFileSync(0, 'utf8')); console.log(JSON.stringify((() => { ${answer} })()));`);
+    writeFileSync(wrap, `#!/bin/sh\ncase "$*" in *listen.py*) exec '${process.execPath}' '${play}';; esac\nexec '${python}' "$@"\n`); chmodSync(wrap, 0o755); process.env.STUDIO_HOME = r.home; process.env.STUDIO_PYTHON = wrap; forgetTools();
+    try { EAR.files = real.map(f => ({ ...f, bytes: 3, sha256: sha256('ear') })); for (const f of EAR.files) writeFileSync(join(voiceDir(), f.name), 'ear'); return await record(r, 'de', o); } finally { EAR.files = real; restore(); }
+  }
+
+  it('a line may be called like a take of another one', { skip: !POSIX }, async () => {
+    const r = await silent(s => { s.lines[1]!.id = 'l1-1'; });                      // the ear understands every recording of l1 except the calm one, and notes what it gets for the other line
+    const got = await heardBy(`const [l1, other] = lines, log = new URL('heard', import.meta.url), first = !existsSync(log); appendFileSync(log, createHash('sha256').update(readFileSync(other.sounds[0])).digest('hex') + '\\n');
+      return { sure: { l1: l1.sounds.map((_, k) => l1.words.map(() => (first || (!k && l1.sounds[1]) ? .05 : .9))), 'l1-1': [[.9, .9, .9]] }, instead: first ? { l1: { 0: 'alle' } } : {} };`, r);
+    const own = sha256(readFileSync(join(r.dir, 'voice/de/l1-1.wav'))); assert.deepEqual([got.ear, ...got.lines.map(l => [l.id, l.takes])], ['listened', ['l1', 5], ['l1-1', 0]]);
+    assert.deepEqual(readFile(join(r.home, 'heard')).trim().split('\n'), [own, own, own], 'the ear gets the recording of l1-1 every time, never the first take of l1');
+  });
+
+  it('a word that was hard to understand stays named until it is clear, a little better is not enough', { skip: !POSIX }, async () => {
+    const ear = (take: number): string => `const sure = l => l.sounds.map(s => l.words.map((_, i) => (l.id !== 'l1' || i ? .9 : /l1-2\\.wav$/.test(s) ? ${take} : .04)));
+      return { sure: Object.fromEntries(lines.map(l => [l.id, sure(l)])), instead: Object.fromEntries(lines.map(l => [l.id, sure(l).at(-1)[0] < .2 ? { 0: 'als' } : {}])) };`;     // the second take of l1 is the only better one
+    const better = await heardBy(ear(.24), await silent()), clear = await heardBy(ear(.6), await silent());
+    assert.deepEqual([better, clear].map(x => [x.lines[0]!.takes, x.lines[0]!.unclear]), [[5, [{ nr: 0, word: 'Alles', sure: .24, instead: 'als' }]], [5, []]]);
+  });
+
+  it('what was hard to understand is noted beside the recording: the next call names it again, also without an ear, and it changes no film', { skip: !POSIX }, async () => {
+    const ear = (sure: number): string => `const all = l => l.sounds.map(s => l.words.map((_, i) => (l.id !== 'l1' || i ? .9 : /l1-2\\.wav$/.test(s) || !/_/.test(s) ? ${sure} : .04)));
+      return { sure: Object.fromEntries(lines.map(l => [l.id, all(l)])), instead: Object.fromEntries(lines.map(l => [l.id, all(l).at(-1)[0] < .2 ? { 0: 'als' } : {}])) };`;
+    const r = await silent(), note = () => { const { take, unclear } = read(r).timing.de!.lines.l1!; return [take, unclear]; }, named = (x: Recorded) => [x.ear, x.lines[0]!.state, x.lines[0]!.unclear.map(w => [w.nr, w.word, w.sure, w.instead])], halle = [[0, 'Alles', .24, 'als']];
+    await record(r); const calm = await sourcePrint(read(r), 'de', 'tall'); assert.deepEqual(note(), [undefined, undefined], 'nobody has listened');
+    assert.deepEqual(named(await heardBy(ear(.1), r)), ['listened', 'kept', [[0, 'Alles', .1, 'als']]]); assert.deepEqual(note(), [undefined, [[0, .1, 'als']]], 'a recording that stays gets the note as well'); assert.equal(await sourcePrint(read(r), 'de', 'tall'), calm, 'so no draft gets old and no approval is lost');
+    rmSync(join(r.dir, 'timing.de.json')); assert.deepEqual(named(await heardBy(ear(.24).replace(' || !/_/.test(s)', ''), r)), ['listened', 'new', halle]); assert.deepEqual(note(), [2, [[0, .24, 'als']]]);
+    const before = files(r); assert.deepEqual(named(await heardBy(ear(.24), r)), ['listened', 'kept', halle], 'a little better is still not clear'); assert.deepEqual(named(await record(r)), ['missing', 'kept', halle], 'the note is all that a computer without an ear knows'); assert.deepEqual(files(r), before, 'and nothing is written for it');
+    await heardBy(ear(.8), r); assert.deepEqual(note(), [2, undefined], 'now it is understood');
+    script(r, s => { s.lines[0]!.text.de = 'Alle an einem Ort.'; }); assert.deepEqual(named(await record(r)), ['missing', 'changed', []]); assert.deepEqual(note(), [undefined, undefined], 'other words, another recording');
+  });
+
+  it('a line that is recorded once more keeps the take that was chosen, also without an ear', { skip: !POSIX }, async () => {
+    const r = await silent(), wave = (): string => sha256(readFileSync(join(r.dir, 'voice/de/l1.wav'))); await record(r); const calm = wave(); rmSync(join(r.dir, 'timing.de.json'));
+    await heardBy(`const all = l => l.sounds.map(s => l.words.map((_, i) => (l.id !== 'l1' || i || /l1-2\\.wav$/.test(s) ? .9 : .04))); return { sure: Object.fromEntries(lines.map(l => [l.id, all(l)])), instead: Object.fromEntries(lines.map(l => [l.id, all(l).at(-1)[0] < .2 ? { 0: 'als' } : {}])) };`, r);
+    const chosen = wave(); assert.notEqual(chosen, calm); assert.equal(read(r).timing.de!.lines.l1!.take, 2);
+    assert.equal(states(await record(r, 'de', { again: true })), 'l1 again, l2 again'); assert.equal(wave(), chosen); assert.equal(read(r).timing.de!.lines.l1!.take, 2);
+    rmSync(join(r.dir, 'voice/de/l1.wav')); assert.equal(states(await record(r)), 'l1 new, l2 kept'); assert.equal(wave(), chosen, 'a file that got lost comes back as it was');
+  });
+
+  it('a clearer recording that is too long for its place is not taken', { skip: !POSIX }, async () => {
+    const all = await speak(join((await silent()).home, 'all'), [0, 1, 2, 3, 4, 5].map(take => ({ id: `${take}`, text: 'Alles an einem Ort.', take }))), dur = (n: number): number => all[n]!.dur, n = [1, 2, 3, 4, 5].sort((a, b) => dur(b) - dur(a))[0]!; assert.ok(dur(n) > dur(0) + .02);
+    const only = `const sure = l => l.sounds.map(s => l.words.map((_, i) => (l.id !== 'l1' || i || /l1-${n}\\.wav$/.test(s) ? .9 : .04)));                       // the longest one is the only clear one
+      return { sure: Object.fromEntries(lines.map(l => [l.id, sure(l)])), instead: Object.fromEntries(lines.map(l => [l.id, sure(l).at(-1)[0] < .2 ? { 0: 'als' } : {}])) };`;
+    for (const [room, stays] of [[dur(n) + .01, n], [(dur(0) + dur(n)) / 2, 0]] as const) {
+      const r = await silent(); change<Edit>(join(r.dir, 'edit.json'), e => { const { from, to } = read(r).script.scenes[0]!; e.starts.find(s => s.id === 'l1')!.t = to - from - room; });
+      const { lines: [l1], problems: wrong } = await heardBy(only, r); assert.deepEqual([l1!.dur, l1!.unclear.length, wrong.map(x => x.code)], [dur(stays), stays ? 0 : 1, []], `${room} s`);
+    }
+  });
+});
+
+it('the ear knows a number written as a word: it writes "Zweitausend Kunden" as "2.000 Kunden"', async () => {
+  const { out } = await run(tool('python'), ['-I', '-X', 'utf8', '-c', 'import json, sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]); import listen; print(json.dumps([listen.twins(x) for x in ("de", "en")]))', resolve(import.meta.dirname, '../voice')]), [de, en] = JSON.parse(out.toString()) as Record<string, string>[];
+  for (const [word, digits] of [['hundert', '100'], ['einhundert', '100'], ['dreihundert', '300'], ['tausend', '1000'], ['zweitausend', '2000'], ['fünfundzwanzigtausend', '25000'], ['zweihundertfünfzig', '250'], ['hundertzwanzig', '120'], ['zweitausendsechsundzwanzig', '2026'], ['einundzwanzig', '21'], ['drei', '3'], ['ein', '1']] as const) assert.equal(de![word], digits, word);
+  assert.deepEqual([de!['49'], de!['3'], en!['49'], en!['forty-nine'], de!['€'], de!.euro], ['neunundvierzig', 'drei', 'forty-nine', '49', 'euro', '€']); assert.ok(!Object.keys(en!).some(w => /hundert|tausend/.test(w)), 'English writes them as two words');
 });
 
 describe('without Python or a voice', () => {

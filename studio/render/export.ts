@@ -48,10 +48,10 @@ const tempOf = (file: string): string => resolve(dirname(file), `.${basename(fil
  *  If a file changes before the first picture, nothing is exported: that costs only seconds, and nobody has to guess which state the film shows.
  *  Later changes do not get into the film. It is finished, names the state it really shows, and so it counts as an old draft right away. */
 export async function exportFilm(p: Project, o: ExportOptions): Promise<Draft> {
-  const { format, lang, signal } = o, name = `${p.film} (${format}, ${lang})`, inLang = p.script.languages.length > 1 ? ` --lang ${lang}` : '';
-  const again = `npx studio export ${p.film} --format ${format}${inLang}${o.ahead ? ' --ahead' : ''}`, halt = (): void => { if (signal?.aborted) throw stopped(); };
+  const { format, lang, signal } = o, name = `${p.film} (${format}, ${lang})`;
+  const again = `npx studio export ${p.film} --format ${format}${inLang(p, lang)}${o.ahead ? ' --ahead' : ''}`, halt = (): void => { if (signal?.aborted) throw stopped(); };
   halt();
-  const { warnings, missing } = await ready(p, o, inLang), ffmpeg = tool('ffmpeg');
+  const { warnings, missing } = await ready(p, o), ffmpeg = tool('ffmpeg');
 
   const base = draftOf(p, format, lang), file = `${base}.mp4`, temp = tempOf(file), mark = await claim(p, base, name);
   // The newest line comes again every two seconds, so that everybody sees that it still works. The mark stays fresh for the same reason.
@@ -90,12 +90,13 @@ export async function exportFilm(p: Project, o: ExportOptions): Promise<Draft> {
   }
 }
 
+const inLang = (p: Project, lang: Lang): string => (p.script.languages.length > 1 ? ` --lang ${lang}` : '');
 /** Stops an export before it begins: a language the film does not have, mistakes in its files, missing approvals. Gives back what is only worth a warning, and what somebody who works ahead leaves out. */
-async function ready(p: Project, { format, lang, ahead }: ExportOptions, inLang: string): Promise<{ warnings: string[]; missing: string[] }> {
+export async function ready(p: Project, { format, lang, ahead }: Pick<ExportOptions, 'format' | 'lang' | 'ahead'>): Promise<{ warnings: string[]; missing: string[] }> {
   if (!p.script.languages.includes(lang)) filmFor(p, lang);                         // throws, and names the languages there are
   const found = problems(p, { lang, voice: true }), [first, ...more] = found.filter(x => x.level === 'stop');
   if (first) {
-    const fix = /^line-(missing|changed)$/.test(first.code) ? `npx studio voice ${p.film}${inLang}` : `npx studio show ${p.film} --part problems`;
+    const fix = /^line-(missing|changed)$/.test(first.code) ? `npx studio voice ${p.film}${inLang(p, lang)}` : `npx studio show ${p.film} --part problems`;
     throw new StudioError(first.code, `${first.text}${more.length ? ` There ${more.length > 1 ? 'are' : 'is'} ${more.length} more.` : ''}`, fix);
   }
   return { warnings: found.map(x => x.text), ...await need(p, 'export', { ahead: !!ahead, format, lang }) };

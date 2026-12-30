@@ -65,7 +65,7 @@ describe('assistants: one set of instructions', () => {
   });
 
   it('the guides name everything the kit has, and nothing else', () => {
-    const guide = read('.claude/skills/make-film/scenes.md'), craft = read('.claude/skills/make-film/craft.md'), kit = /export interface Kit \{([\s\S]*?)\n\}/.exec(read('studio/engine/types.ts'))![1]!.replace(/\/\/.*$/gm, '').replace(/\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '()');
+    const guide = read('.claude/skills/make-film/scenes.md'), craft = read('.claude/skills/make-film/craft.md'), kit = /export interface Kit \{([\s\S]*?)\n\}/.exec(read('studio/engine/types.ts'))![1]!.replace(/\/\*\*.*\*\/$|\/\/.*$/gm, '').replace(/\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '()').replace(/\): \[[^\]]*\]/g, ')');
     const has = [...kit.matchAll(/(\w+)(?:<\w>)?(?:\(\)|:)/g)].map(m => m[1]!), named = new Set([...guide.matchAll(/\bk\.(\w+)/g)].map(m => m[1]!));
     assert.deepEqual(has.filter(x => !named.has(x)), [], 'missing in scenes.md'); assert.deepEqual([...named].filter(x => !has.includes(x)), [], 'scenes.md names what the kit does not have');
     assert.deepEqual(/`k\.icon\([^|]*\| ([a-z ]+) \|/.exec(guide)![1]!.split(' ').sort(), Object.keys(ICONS).sort());

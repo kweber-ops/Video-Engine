@@ -13,7 +13,7 @@ interface KitFile {
   logo: { mark: string; markOnDark?: string; appIcon?: string; wordmark: { primary: string; secondary: string } };
   shape?: { cardRadiusPx?: number; pillRadiusPx?: number };
   copy: Record<string, string>; copyIn?: Record<string, Record<string, string>>; say?: Record<string, Record<string, string>>; motion: { maxTransitionFrames: number; easing: [number, number, number, number] };
-  rules: { maxWordsPerLine: number; minFontPxAt1080p: number; safeAreaPx: { x: number; y: number } };
+  rules: { maxWordsPerLine: number; minFontPxAt1080p: number; minNotePxAt1080p?: number; safeAreaPx: { x: number; y: number } };   // minNotePxAt1080p: for small print like "sample data". As large as every other text if it is missing
 }
 
 /** Which colour of the kit does which job. A kit can carry its own `roles`. */
@@ -72,7 +72,7 @@ export function readBrand(root: string, id: string): BrandKit {
     else for (const [sub, w] of Object.entries(v)) colors[`${name}.${sub}`] = low(w);
   }
   for (const [name, c] of Object.entries(colors)) need(/^#[0-9a-f]{6}$/.test(c), `The colour "${name}"`, c, 'Colours look like #1450e5.');
-  number('"cardRadiusPx"', k.shape?.cardRadiusPx, 12); number('"pillRadiusPx"', k.shape?.pillRadiusPx, 12);
+  number('"cardRadiusPx"', k.shape?.cardRadiusPx, 12); number('"pillRadiusPx"', k.shape?.pillRadiusPx, 12); number('"minNotePxAt1080p"', k.rules?.minNotePxAt1080p, 36);
   for (const [what, v, example] of [['minFontPxAt1080p', k.rules?.minFontPxAt1080p, 56], ['maxWordsPerLine', k.rules?.maxWordsPerLine, 8], ['safeAreaPx.x', k.rules?.safeAreaPx?.x, 120], ['safeAreaPx.y', k.rules?.safeAreaPx?.y, 100]] as const) need(typeof v === 'number', `"${what}"`, v ?? 'missing', `Write it under "rules" as a number without a unit, for example ${example}.`);
   need(typeof k.motion?.maxTransitionFrames === 'number', '"maxTransitionFrames"', k.motion?.maxTransitionFrames ?? 'missing', 'Write it under "motion" as a number without a unit, for example 15.');
   need(k.motion?.easing?.length === 4 && k.motion.easing.every(x => typeof x === 'number'), '"easing"', JSON.stringify(k.motion?.easing) ?? 'missing', 'Write four numbers under "motion", for example [0.16, 1, 0.3, 1].');
@@ -108,7 +108,7 @@ export function readBrand(root: string, id: string): BrandKit {
     },
     texts: { name: k.name, claim: k.copy.claim ?? '', tagline: k.copy.tagline ?? '', cta: k.copy.cta ?? '', ctaDetail: k.copy.ctaDetail ?? '', url: k.copy.url ?? '' },
     lang: languageOf(k.copy), textsIn: elsewhere(k.copy, k.copyIn), say: k.say ?? {},
-    rules: { maxWords: k.rules.maxWordsPerLine, minText: k.rules.minFontPxAt1080p, maxTransition: k.motion.maxTransitionFrames / FPS, safe: k.rules.safeAreaPx },
+    rules: { maxWords: k.rules.maxWordsPerLine, minText: k.rules.minFontPxAt1080p, minNote: Math.max(24, k.rules.minNotePxAt1080p ?? k.rules.minFontPxAt1080p), maxTransition: k.motion.maxTransitionFrames / FPS, safe: k.rules.safeAreaPx },
     ease: k.motion.easing,
   };
 }

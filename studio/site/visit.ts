@@ -20,8 +20,8 @@ export interface Visit {
   to(y: number): Promise<void>;                                                   // to a line of the page
   vitals(): Promise<Vitals>;
 }
-/** shift: how much has jumped, as browsers count it. moved: what it was. largest: the largest thing of the first picture. */
-export interface Vitals { shift: number; largest: string; moved: string[] }
+/** shift: how much has jumped, as browsers count it. moved: what it was. lines: texts of the first window that took another number of lines before their typeface came. largest: the largest thing of the first picture. */
+export interface Vitals { shift: number; largest: string; moved: string[]; lines: { text: string; first: number; now: number }[] }
 export type Open = (o: VisitOptions) => Promise<Visit>;
 
 const BASE = '/kunde/seite/', MORE: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.vtt': 'text/vtt; charset=utf-8' };
@@ -45,11 +45,13 @@ async function visit(browser: Awaited<ReturnType<typeof openBrowser>>, url: stri
   const page = await context.newPage(), requests: Asked[] = [], errors: string[] = [], refused = new Set<string>();
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()); }); page.on('pageerror', e => errors.push(e.message));
   page.on('response', r => { if (/^https?:/.test(r.url())) requests.push({ url: r.url(), type: r.request().resourceType(), status: r.status(), bytes: Number(r.headers()['content-length'] ?? 0), at: r.request().timing().startTime }); });
-  if (o.late) await context.route(/\.(woff2?|ttf|otf)$/, async route => { await new Promise(ok => setTimeout(ok, o.late)); await route.continue().catch(() => { /* the visit is over */ }); });
+  if (o.late) await context.route(/\.(?:woff2?|ttf|otf)$/, async route => { await new Promise(ok => setTimeout(ok, o.late)); await route.continue().catch(() => { /* the visit is over */ }); });
   await page.exposeFunction('studioRefused', (address: string) => { if (/^\w+:/.test(address)) refused.add(address); });
   await page.addInitScript(() => {
     const w = window as unknown as { vitals: Vitals & { scrolled: boolean }; studioRefused(address: string): void }; document.addEventListener('securitypolicyviolation', e => { w.studioRefused(e.blockedURI); });
-    w.vitals = { shift: 0, largest: '', moved: [], scrolled: false };
+    const rows = (e: Element): number => { const s = getComputedStyle(e); return Math.round((e.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom)) / parseFloat(s.lineHeight)); }, first = new Map<Element, number>();
+    w.vitals = { shift: 0, largest: '', moved: [], scrolled: false, get lines() { return [...first].map(([e, n]) => ({ text: e.textContent!.trim(), first: n, now: rows(e) })).filter(x => x.first !== x.now); } };
+    addEventListener('DOMContentLoaded', () => { for (const e of document.querySelectorAll('main :is(h1, h2, h3, p)')) if (e.getBoundingClientRect().top < innerHeight) first.set(e, rows(e)); });
     addEventListener('scroll', () => { w.vitals.scrolled = true; }, { once: true });
     new PerformanceObserver(l => { for (const e of l.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean; sources: { node: Node | null }[] })[]) if (!e.hadRecentInput) { w.vitals.shift += e.value; for (const { node } of e.sources) w.vitals.moved.push((node?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)); } }).observe({ type: 'layout-shift', buffered: true });
     new PerformanceObserver(l => { for (const e of l.getEntries() as (PerformanceEntry & { element: Element | null })[]) if (!w.vitals.scrolled) w.vitals.largest = e.element?.tagName ?? ''; }).observe({ type: 'largest-contentful-paint', buffered: true });
@@ -57,6 +59,14 @@ async function visit(browser: Awaited<ReturnType<typeof openBrowser>>, url: stri
   await page.goto(url, { waitUntil: 'load' });
   const { start, loaded, inline } = await page.evaluate(() => { const [n] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]; return { start: performance.timeOrigin, loaded: n!.loadEventStart, inline: [...document.scripts].filter(s => !s.src).reduce((x, s) => x + s.text.length, 0) }; });
   const live = o.script !== false && !o.calm;
+  /** A picture loads only when somebody comes near it. This waits for those in sight, `all`: for every one of the page. One that does not come within 30 seconds stays away, and then that is what a visitor sees as well. */
+  const pictures = async (all = false): Promise<void> => {
+    const here = (): Promise<boolean> => page.evaluate(async x => {
+      const shown = [...document.images].filter(i => { const r = i.getBoundingClientRect(); return r.width > 0 && i.checkVisibility() && (x || (r.bottom > 0 && r.top < innerHeight)); });
+      if (!shown.every(i => i.complete)) return false; await Promise.all(shown.map(i => i.decode().catch(() => { /* broken, the checks say so */ }))); return true;
+    }, all);
+    for (const end = Date.now() + 30_000; !await here() && Date.now() < end; await page.waitForTimeout(50));
+  };
   /** Two pictures later everything is drawn, and a film that is in sight has taken over from its still. */
   const settled = async (): Promise<void> => {
     const taken = (): Promise<boolean> => page.evaluate(() => [...document.querySelectorAll('[data-film]')].every(t => { const r = t.getBoundingClientRect(); return r.bottom < 0 || r.top > innerHeight || t.querySelector('.stage.on'); }));
@@ -64,19 +74,20 @@ async function visit(browser: Awaited<ReturnType<typeof openBrowser>>, url: stri
       const why = errors.find(x => x.startsWith('FilmError'))?.split('\n')[0]!.replace('FilmError: ', '') ?? (Date.now() > end ? 'it did not start within 30 seconds' : '');
       if (why) throw new StudioError('film-stopped', `The film does not run on the page: ${why}`, 'Build the page again. If it happens again, look at the film itself: there the mistake is shown with its scene and line');
     }
-    await page.evaluate(() => new Promise(ok => { requestAnimationFrame(() => requestAnimationFrame(() => { ok(0); })); }));
+    await pictures(); await page.evaluate(() => new Promise(ok => { requestAnimationFrame(() => requestAnimationFrame(() => { ok(0); })); }));
   };
   return {
     page, url, errors, loaded, inline, get refused() { return [...refused]; }, get requests() { return requests.map(r => ({ ...r, at: r.at - start })); },
     async through() {
       const all = await page.evaluate(() => document.documentElement.scrollHeight);
       for (let y = 0; y < all; y += o.height * .7) { await page.evaluate(v => { scrollTo(0, v); }, y); await page.waitForTimeout(40); }
-      await page.waitForLoadState('networkidle'); await page.evaluate(() => { scrollTo(0, 0); });
+      await page.waitForLoadState('networkidle'); await pictures(true); await page.evaluate(() => { scrollTo(0, 0); });
     },
     async go(id, share) {
       const found = await page.evaluate(([i, s]) => {
-        const take = document.querySelector(`[data-take~="${i}"]`), travel = take?.querySelector('.travel'), stage = take?.querySelector('.stage') as HTMLElement | null, at = document.getElementById(i);
-        if (s !== null && travel && stage && travel.getClientRects().length) { const r = travel.getBoundingClientRect(), lead = parseFloat(getComputedStyle(take!).getPropertyValue('--lead')) || 0; scrollTo(0, Math.round(r.top + scrollY - stage.offsetHeight + lead + s * (r.height - lead))); } else if (at) { at.scrollIntoView(); scrollBy(0, Math.round((s ?? 0) * Math.max(0, at.offsetHeight - innerHeight))); } else return false;
+        const take = document.querySelector(`[data-take~="${i}"]`), travel = take?.querySelector('.travel'), stage = take?.querySelector('.stage') as HTMLElement | null, at = document.getElementById(i), row = [...take?.querySelectorAll<HTMLElement>('.beat') ?? []];
+        if (s !== null && travel && stage && travel.getClientRects().length) { const r = travel.getBoundingClientRect(), lead = parseFloat(getComputedStyle(take!).getPropertyValue('--lead')) || 0; scrollTo(0, Math.round(r.top + scrollY - stage.offsetHeight + lead + s * (r.height - lead))); } else if (s !== null && row.length) row.findLast(b => +b.dataset.at! <= s + 1e-4)?.scrollIntoView();      // without movement the beats stand one below the other
+        else if (at) { at.scrollIntoView(); scrollBy(0, Math.round((s ?? 0) * Math.max(0, at.offsetHeight - innerHeight))); } else return false;
         return true;
       }, [id, share ?? null] as const);
       if (!found) throw new Error(`The page has no section "${id}".`);
@@ -85,6 +96,6 @@ async function visit(browser: Awaited<ReturnType<typeof openBrowser>>, url: stri
       if (live && await page.evaluate(() => scrollY === 0)) { await page.evaluate(() => { scrollTo(0, 2); }); await page.waitForTimeout(500); await page.evaluate(() => { scrollTo(0, 0); }); await settled(); }
     },
     async to(y) { await page.evaluate(v => { scrollTo(0, v); }, y); await settled(); },
-    vitals: () => page.evaluate(() => { const { shift, largest, moved } = (window as unknown as { vitals: Vitals }).vitals; return { shift, largest, moved: [...new Set(moved)] }; }),
+    vitals: () => page.evaluate(() => { const { shift, largest, moved, lines } = (window as unknown as { vitals: Vitals }).vitals; return { shift, largest, moved: [...new Set(moved)], lines }; }),
   };
 }

@@ -3,7 +3,7 @@
 import type { For, Picture } from '../../../data.ts';
 interface Props { still: For<Picture>; last?: For<Picture>; zoom: For<number>; first?: boolean }
 const { still, last, zoom, first } = Astro.props, tall = '(orientation: portrait)', calm = ['(prefers-reduced-motion: reduce)', '(scripting: none)'];
-const sizes = (z: number, share: number) => `calc(min(100vw, ${share}svh) * ${+(4 / 3 * z).toFixed(3)})`, T = sizes(zoom.tall, 56.25), W = sizes(zoom.wide, 177.78);
+const sizes = (w: 'wide' | 'tall') => `calc(min(100vw, ${still[w].w > still[w].h ? 177.78 : 56.25}svh) * ${+(4 / 3 * zoom[w]).toFixed(3)})`, T = sizes('tall'), W = sizes('wide');
 ---
 <picture class="still">
   {last && <Fragment>

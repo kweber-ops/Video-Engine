@@ -41,7 +41,7 @@ function scenesOf(p: Project, scene?: string): string[] {
 
 /** The moment of the still of each scene, in the main language and at full size. All with one browser. */
 function picturesOf(p: Project, format: Format, ids: string[]): Promise<Buffer[]> {
-  const film = filmFor(p, p.script.lang), scenes = Object.fromEntries(ids.map(id => [id, p.scenes[id]!]));
+  const film = filmFor(p, p.script.lang), scenes = Object.fromEntries(Object.entries(p.scenes).filter(([id]) => id === 'shared' || ids.includes(id)));
   return withStage({ ...p, scenes }, { lang: p.script.lang, format }, async ([s]) => {
     const out: Buffer[] = []; for (const id of ids) out.push(await s!.png(sceneOf(film, id).still)); return out;
   });

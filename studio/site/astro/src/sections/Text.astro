@@ -1,7 +1,8 @@
 ---
+// One paragraph goes on where its headline ends, in the same size. Several stand beside it.
 import type { Block } from '../../../data.ts';
-import { whole } from '../lib/utils.ts';
+import { ends, head, whole } from '../lib/utils.ts';
 interface Props { text: Block & { kind: 'text' } }
-const { text } = Astro.props;
+const { text } = Astro.props, [one, more] = text.paragraphs;
 ---
-<section class:list={['section', 'text', text.dark && 'dark']} id={text.id}><h2>{text.title}</h2><div class="grid gap-5">{text.paragraphs.map(x => <p class="lead" set:html={whole(x)} />)}</div></section>
+<section class:list={['section', more && 'text', text.air, text.dark && 'dark']} id={text.id}>{more ? <Fragment><h2 set:html={head(text.title)} /><div class="grid gap-5">{text.paragraphs.map(x => <p class="lead" set:html={whole(x)} />)}</div></Fragment> : <div class="run"><h2 class:list={[!ends(text.title) && 'line']} set:html={head(text.title)} />{' '}<p set:html={whole(one!)} /></div>}</section>

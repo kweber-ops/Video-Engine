@@ -2,14 +2,16 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PLACES } from '../checks/places.ts';
+import { PRESETS } from '../engine/presets.ts';
 import { COLOR_ROLES, type Lang, type Problem, type Timed } from '../engine/types.ts';
 import { parseCue, wordIndex, wordsOf } from '../engine/words.ts';
+import { SAMPLE } from './new.ts';
 import { brandFile, sampleIn } from './brand.ts';
 import { toUrlPath } from './paths.ts';
 import type { Project } from './read.ts';
 import { filesOf, linePrint } from './print.ts';
 
-const PRESET_NAMES = ['pop', 'rise', 'spring', 'calm'];
+const PRESET_NAMES: string[] = Object.keys(PRESETS);
 const EFFECT_KINDS = ['hit', 'impact', 'whoosh', 'riser', 'pop', 'clack', 'shutter', 'type', 'tick', 'bell'];
 const LAYERS = ['tick', 'kick', 'half', 'clap', 'hat', 'hat16', 'bass', 'drive', 'arp', 'pad', 'bell'];
 const TEXT_ROLES = ['headline', 'label', 'ui', 'cta', 'note'];
@@ -65,7 +67,7 @@ export function problems(p: Project, opts: { lang?: Lang; voice?: boolean } = {}
 
   // ---- what is said and written
   p.facts.forEach((f, i) => { if (p.facts.findIndex(x => x.id === f.id) < i) add('fact-twice', f.id, `facts.md has the number ${f.id} twice. Every fact needs its own number, otherwise nobody knows which one a text means.`); });
-  const fact = (id: string, f: string) => { if (!facts.has(f)) add('fact-unknown', id, `"${id}" names the fact ${f || '(empty)'}, which is not in facts.md. Add it there with its source, or write "none" if the text claims nothing.`); };
+  const fact = (id: string, f: string) => { if (!facts.has(f)) add('fact-unknown', id, f === SAMPLE ? `"${id}" still has the words of the sample. Write your own with op, the text together with its fact in the same call.` : `"${id}" names the fact ${f || '(empty)'}, which is not in facts.md. Add it there with its source, or write "none" if the text claims nothing.`); };
   for (const l of script.lines) {
     if (!scene(l.scene)) add('scene-unknown', l.id, `The line ${l.id} belongs to ${l.scene}, which is not in the plan.`);
     fact(l.id, l.fact);
@@ -146,6 +148,8 @@ export function problems(p: Project, opts: { lang?: Lang; voice?: boolean } = {}
     if (bad) add('edit-value', m.id, `The music of ${m.id} has the layer "${bad}". Possible are ${LAYERS.join(', ')}.`);
     if (!num(m.cut) || m.cut < 20 || m.cut > 20000) add('edit-value', m.id, `The music of ${m.id}: cut is ${String(m.cut)}. It has to be between 20 and 20000.`);
   }
+  // A scene without an entry is silent, and nobody who only sees the film notices it.
+  if (edit.music.sections.some(m => m.layers.length)) for (const sc of script.scenes) if (!edit.music.sections.some(m => m.id === sc.id)) add('scene-quiet', sc.id, `The music stops in ${sc.id} "${sc.name}", because music/sections has no entry for it. Add one with op, without layers if it has to be silent there.`, 'warn');
   for (const h of edit.holds) {
     const sc = scene(h.id.split('.')[0]!), length = sc ? sc.to - sc.from : 0;
     if (!sc) add('scene-unknown', h.id, `The reading time "${h.id}" belongs to a scene that is not in the plan.`);

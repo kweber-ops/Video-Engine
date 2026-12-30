@@ -65,15 +65,15 @@
     "tagline": "Fragen statt suchen.",
     "cta": "Kostenloses Erstgespräch",
     "ctaDetail": "30 Minuten, kostenlos",
-    "url": "mustermarke.example",
-    "ctaUrl": "mustermarke.example/kontakt",
+    "url": "muster.example",
+    "ctaUrl": "muster.example/kontakt",
     "language": "de-DE"
   },
   "copyIn": {
     "en": { "claim": "Just ask. See the source.", "tagline": "Ask instead of searching.", "cta": "Book a free call", "ctaDetail": "30 minutes, free of charge" }
   },
   "say": {
-    "de": { "mustermarke.example": "Muster-Marke-Punkt-Exämpel" }
+    "de": { "muster.example": "Muster-Punkt-Exämpel" }
   },
   "shape": {
     "cardRadiusPx": 12,

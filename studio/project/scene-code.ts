@@ -38,7 +38,7 @@ export function sceneIssues(p: Project, only?: string[]): Problem[] {
       const value = (name: string) => (props.find(x => ((x.key as Node | undefined)?.name ?? (x.key as Node | undefined)?.value) === name)?.value as Node | undefined);
       if (d) found = value('id')?.value === id && !!value('draw');
     }
-    if (!found) add('scene-shape', 0, `The file has to end in: export default { id: '${id}', draw(t, k) { … } }`);
+    if (!found) add('scene-shape', 0, `The file has to end in: export default { id: '${id}', draw(t, k) { ${id === 'shared' ? 'return { … };' : '…'} } }`);
     const own = declared(program);
     walk(program, (n, up, key) => {
       const parent = up.at(-1), above = up.at(-2), name = n.name as string, isOwn = (x: unknown) => up.some(y => own.get(y)?.includes(x as string));

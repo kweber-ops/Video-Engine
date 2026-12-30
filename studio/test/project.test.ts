@@ -125,6 +125,12 @@ describe('project: files and fingerprints', () => {
     assert.equal(new Set(all).size, 3); await r.done();
   });
 
+  it('what the scenes share counts like a scene', async () => {
+    const r = await makeRoot(), file = join(r.dir, 'scenes', 'shared.js'), film = () => readProject(r.root, 'mini'), of = () => sourcePrint(film(), 'de', 'tall'), share = (code: string) => writeFileSync(file, `export default { id: 'shared', draw(t, k) {\n${code}\n} };\n`), prints = [await of()];
+    for (const code of ['return { wide: 1 };', 'return { wide: 2 };']) { share(code); prints.push(await of()); } assert.equal(new Set(prints).size, 3); assert.equal(film().scenes.shared, file);
+    share('return { wide: Math.random() };'); assert.deepEqual(sceneIssues(film()).map(x => [x.code, x.where]), [['scene-impure', 'shared.js:2']]); await r.done();
+  });
+
   // Some editors on Windows end a line with two signs. With the next checkout git writes one again, and the film would have to be exported and approved once more.
   it('the line ends of a text file do not count, those of a picture do', async () => {
     const r = await makeRoot(), of = () => sourcePrint(readProject(r.root, 'mini'), 'de', 'tall'), before = await of(), logo = readBrand(r.root, 'muster').logo.mark, texts = [join(r.dir, 'scenes', 's01.js'), logo], prints = await Promise.all(texts.map(printFile));
@@ -228,6 +234,12 @@ describe('project: rules', () => {
     assert.deepEqual(problems({ ...p, edit }).map(x => [x.code, x.where, x.level]), [['after-scene', 's01.contracts', 'warn'], ['after-scene', 's01.pop', 'warn']]);
     edit.moves[2]!.t = 2.9; edit.effects[1]!.t = 3; assert.deepEqual(problems({ ...p, edit }), [], 'a riser ends exactly on the cut');
     await r.done();
+  });
+
+  it('a scene without music is named, because nobody sees it', async () => {
+    const r = await makeRoot(), p = readProject(r.root, 'mini'), music = (change: (list: Edit['music']['sections']) => Edit['music']['sections']) => problems({ ...p, edit: { ...p.edit, music: { ...p.edit.music, sections: change(p.edit.music.sections) } } }).filter(x => x.code === 'scene-quiet');
+    assert.deepEqual(music(l => l), []); const [x, ...more] = music(l => l.slice(0, 1)); assert.deepEqual([x?.where, x?.level, more], ['s02', 'warn', []]); assert.match(x!.text, /^The music stops in s02 ".+", because music\/sections has no entry for it\. Add one with op, without layers if it has to be silent there\.$/);
+    assert.deepEqual(music(l => [l[0]!, { ...l[1]!, layers: [] }]), [], 'silent on purpose'); assert.deepEqual(music(() => []), [], 'a film without any music is meant like that'); await r.done();
   });
 
   it('finds a movement that is over before its word is spoken', async () => {
@@ -380,7 +392,7 @@ it('project: tests leave nothing behind', async () => {
 
 describe('project: brand kits', () => {
   type Font = { family: unknown; file?: string; files?: { file: string; weight: unknown }[]; weight?: unknown; letterSpacingEm?: unknown };
-  type Kit = { id: string; colors: Record<string, unknown>; fonts: Record<'display' | 'body' | 'logo', Font>; logo: { mark: string; markOnDark: string; appIcon?: string }; shape: Record<string, unknown> };
+  type Kit = { id: string; colors: Record<string, unknown>; fonts: Record<'display' | 'body' | 'logo', Font>; logo: { mark: string; markOnDark: string; appIcon?: string }; shape: Record<string, unknown>; rules: Record<string, unknown> };
   let r: TestRoot; const kit = () => join(r.root, 'brands', 'kunde.json');
   /** The kit of a customer as the message for a missing kit says it: a copy of ours. borrow: it uses our fonts and our logo. */
   const make = (edit: (k: Kit) => void = () => {}, borrow = true) => {
@@ -402,6 +414,11 @@ describe('project: brand kits', () => {
     refused(k => { k.logo.appIcon = '../brand/logo/nope.svg'; }, /do not exist: brand\/logo\/nope\.svg\.$/, how);
     assert.throws(() => newFilm(r.root, 'kundenfilm', { brand: 'kunde' }), (e: StudioError) => e.code === 'bad-brand'); assert.ok(!existsSync(filmDir(r.root, 'kundenfilm')), 'and there is no half film');
     assert.throws(() => readBrand(r.root, 'neu'), (e: StudioError) => e.code === 'no-brand' && /^Copy brand\/brand\.json to brands\/neu\.json and change the values\. Paths in it count from brands\/: put the fonts and the logo there, or write \.\.\/brand\/fonts\/…/.test(e.fix!));
+  });
+
+  it('says how small a note may be', () => {
+    const rules = (v?: unknown) => make(k => { if (v !== undefined) k.rules.minNotePxAt1080p = v; }).rules; assert.deepEqual([rules().minText, rules().minNote], [56, 56]); assert.deepEqual([rules(34).minText, rules(34).minNote, rules(3).minNote], [56, 34, 24]);
+    refused(k => { k.rules.minNotePxAt1080p = '34px'; }, /"minNotePxAt1080p" in the brand kit "kunde" is "34px"\. Write a number without a unit/);
   });
 
   it('names each part of a kit that is missing, before a film is drawn with it', () => {

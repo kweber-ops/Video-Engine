@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join, resolve } from 'node:path';
@@ -16,8 +16,9 @@ import { print as printOf } from '../project/print.ts';
 import type { Part } from '../setup/doctor.ts';
 import { findPython, installPython, installVoice, pythonState, setup } from '../setup/setup.ts';
 import { findTool, forgetTools, pythonDir, run, voiceDir } from '../setup/tools.ts';
-import type { Voice } from '../voice/voices.ts';
+import { EAR, isHere, VOICE_LIST, type Voice } from '../voice/voices.ts';
 import { change, makeRoot, readFile, type TestRoot } from './helpers.ts';
+import { furnish } from './voices.ts';
 
 const POSIX = process.platform !== 'win32', before = { ...process.env }, made: TestRoot[] = [], ends: (() => unknown)[] = [];
 after(async () => { for (const end of ends) await end(); await Promise.all(made.map(r => r.done())); });
@@ -221,6 +222,12 @@ describe('the studio\'s own Python', { skip: !POSIX }, () => {
     await assert.rejects(installPython({ home: r.home, say: quiet })); assert.deepEqual(inHome(r.home), ['python']); assert.equal(await pythonState(r.home), 'old', 'the old one is still there');
   });
 
+  it('names the command that was typed for another try, because the short one would leave the wish out', async () => {
+    const r = await place(); pretend(r, { 'python3.12': '3.12.7' }); process.env.NO_PIP = 'ERROR: x';
+    const fix = async (wish: { langs?: string[]; ears?: boolean }): Promise<string> => { let said = ''; await setup({ ...wish, home: r.home, say: quiet }).catch((e: StudioError) => { said = e.fix!; }); return /Then run it again: (.*)$/.exec(said)![1]!; };
+    assert.deepEqual([await fix({}), await fix({ ears: true }), await fix({ langs: ['en'], ears: true })], ['npx studio setup', 'npx studio setup --ears', 'npx studio setup --lang en --ears']);
+  });
+
   it('can be stopped while pip works, and pip stops as well', async () => {
     const r = await place(), stop = new AbortController(), { log } = pretend(r, { 'python3.12': '3.12.7' }); process.env.SLOW = '1';
     await assert.rejects(installPython({ home: r.home, signal: stop.signal, say: t => { if (/big_package/.test(t)) stop.abort(); } }), (e: StudioError) => e.code === 'stopped');
@@ -264,6 +271,52 @@ describe('the studio\'s own Python', { skip: !POSIX }, () => {
   });
 });
 
+// ---- the ear
+
+describe('the ear', { concurrency: false }, () => {
+  const real = EAR.files; afterEach(() => { EAR.files = real; });
+
+  it('is loaded only for somebody who wants it, and only once', async t => {
+    if (await pythonState() !== 'ok' || !isHere(VOICE_LIST['de_DE-thorsten-medium']!)) return t.skip('needs `npx studio setup`');               // otherwise it would load all the rest from the internet
+    const { home } = await place(), said: string[] = [], o = { home, say: (t: string) => { said.push(t); } }, { voice, asked } = await serve((_, rs) => send(rs, GOOD)), file = join(voiceDir(home), 'Stimme ä.onnx');
+    furnish(home); EAR.files = voice.files; const before = inFolder(home);
+    await setup(o); assert.deepEqual([asked, said, inFolder(home)], [[], [], before], 'without the wish everything is as before');
+    await setup({ ...o, ears: true }); assert.deepEqual(inFolder(home).sort(), [...before, 'Stimme ä.onnx'].sort()); assert.ok(readFileSync(file).equals(GOOD));
+    assert.match(said.join('\n'), /^Downloading the ear that listens to the voice \(Apache 2\.0\), 6 MB\.\n {2}Stimme ä\.onnx: /);
+    await setup({ ...o, ears: true }); assert.equal(asked.length, 1, 'the second time it asks for nothing');
+    writeFileSync(file, Buffer.alloc(GOOD.length)); await setup(o); assert.equal(asked.length, 1); await setup({ ...o, ears: true }); assert.ok(readFileSync(file).equals(GOOD), 'a damaged one is repaired');
+  });
+
+  it('comes last, because nothing else needs it', async t => {
+    if (await pythonState() !== 'ok' || !isHere(VOICE_LIST['de_DE-thorsten-medium']!)) return t.skip('needs `npx studio setup`');
+    const { home } = await place(), at = (file: string): string => JSON.stringify(resolve(import.meta.dirname, '..', file)); furnish(home);                           // a computer without a browser and without a connection
+    const code = `import { setup } from ${at('setup/setup.ts')}; import { EAR } from ${at('voice/voices.ts')}; EAR.files = EAR.files.map(f => ({ ...f, url: 'http://127.0.0.1:9/ear' })); await setup({ home: process.argv[1], ears: true, say() {} }).catch(e => console.log(e.message));`;
+    const { out } = await run(process.execPath, ['--input-type=module', '-e', code, home], { env: { PLAYWRIGHT_BROWSERS_PATH: home, PLAYWRIGHT_DOWNLOAD_HOST: 'http://127.0.0.1:9' } }); assert.match(out.toString(), /^The browser cannot be installed/, 'a computer that never gets the ear has at least the browser');
+  });
+
+  it('comes from one fixed state and may be used in a paid film', () => {
+    assert.match(EAR.licence, /Apache 2\.0/); assert.equal(new Set(EAR.files.map(f => /resolve\/([0-9a-f]{40})\//.exec(f.url)?.[1])).size, 1);
+    for (const f of EAR.files) { assert.match(f.url, /^https:\/\/huggingface\.co\/[\w-]+\/[\w-]+\/resolve\/[0-9a-f]{40}\//); assert.match(f.name, /^ear-/); assert.match(f.sha256, /^[0-9a-f]{64}$/); assert.ok(f.bytes > 1000); }
+  });
+
+  it('the doctor says whether it is there, and what it is good for if it is not', { skip: !POSIX }, async () => {
+    const r = await place(); furnish(r.home); const part = async (env: Record<string, string> = {}): Promise<Part> => (await look(r.root, { STUDIO_HOME: r.home, STUDIO_PYTHON: '', ...env })).find(p => p.id === 'ear')!, at = (i: number): string => join(voiceDir(r.home), EAR.files[i]!.name);
+    const none = await part(); assert.deepEqual([none.state, none.needed, none.fix], ['ok', false, undefined], 'nothing is wrong without it');
+    assert.match(none.detail, /^optional, not installed\. .*hard to understand.*npx studio setup --ears .*250 MB/);
+    EAR.files.forEach((f, i) => { writeFileSync(at(i), ''); truncateSync(at(i), f.bytes); }); const damaged = await part();            // the right length, but nothing in it
+    assert.deepEqual([damaged.state, damaged.needed, damaged.fix], ['old', false, 'npx studio setup --ears']); assert.match(damaged.detail, /missing or damaged.*without it/);
+    rmSync(at(0)); assert.equal((await part()).state, 'old', 'one of its files is gone');
+  });
+
+  it('the doctor starts it', { skip: !POSIX || !isHere(EAR) ? 'needs `npx studio setup --ears`' : false }, async () => {
+    const r = await place(), python = join(pythonDir(), 'bin', 'python'), broken = join(r.home, 'python'); furnish(r.home, true);
+    writeFileSync(broken, `#!/bin/sh\ncase "$*" in *listen.py*) echo "ImportError: no luck" >&2; exit 1;; esac\nexec '${python}' "$@"\n`); chmodSync(broken, 0o755);
+    const [good, bad] = await Promise.all([look(r.root, { STUDIO_HOME: r.home }), look(r.root, { STUDIO_HOME: r.home, STUDIO_PYTHON: broken })]).then(all => all.map(parts => parts.find(p => p.id === 'ear')!)) as [Part, Part];
+    assert.equal(good.state, 'ok'); assert.match(good.detail, /^Apache 2\.0, 250 MB$/);
+    assert.deepEqual([bad.state, bad.needed, bad.fix], ['old', false, 'npx studio setup --ears']); assert.match(bad.detail, /does not start: ImportError: no luck/);
+  });
+});
+
 // ---- the browser
 
 it('a browser that cannot be downloaded', async () => {
@@ -289,8 +342,8 @@ describe('the doctor', { concurrency: 2 }, () => {
   it('doctor names one command per part', async () => {
     const r = await place(), empty = join(r.home, 'nothing'); mkdirSync(empty);
     const parts = await look(r.root, { STUDIO_HOME: r.home, PLAYWRIGHT_BROWSERS_PATH: empty, PATH: empty, STUDIO_PYTHON: '', STUDIO_FFMPEG: '' });
-    assert.deepEqual(stateOf(parts), { node: 'ok', packages: 'ok', browser: 'missing', ffmpeg: 'missing', python: 'missing', 'voice-de': 'missing', 'voice-en': 'missing', brand: 'ok' });
-    for (const p of parts) { assert.ok(p.name && p.detail && p.needed); assert.equal(p.state === 'ok', p.fix === undefined, p.id); assert.doesNotMatch(p.detail, /\n| at .*:\d+/); }
+    assert.deepEqual(stateOf(parts), { node: 'ok', packages: 'ok', browser: 'missing', ffmpeg: 'missing', python: 'missing', 'voice-de': 'missing', 'voice-en': 'missing', ear: 'ok', brand: 'ok' });
+    for (const p of parts) { assert.ok(p.name && p.detail); assert.equal(p.needed, p.id !== 'ear'); assert.equal(p.state === 'ok', p.fix === undefined, p.id); assert.doesNotMatch(p.detail, /\n| at .*:\d+/); }
     assert.equal(parts.find(p => p.id === 'browser')!.fix, 'npx studio setup'); assert.equal(parts.find(p => p.id === 'voice-en')!.fix, 'npx studio setup --lang en');
   });
 
@@ -336,6 +389,6 @@ describe('the doctor', { concurrency: 2 }, () => {
 
   it('on a complete computer everything is there', async () => {
     const r = await place(), parts = await look(r.root);
-    assert.deepEqual(parts.filter(p => p.needed && p.state !== 'ok'), []); assert.equal(parts.length, 8);
+    assert.deepEqual(parts.filter(p => p.needed && p.state !== 'ok'), []); assert.equal(parts.length, 9);
   });
 });

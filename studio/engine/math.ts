@@ -24,6 +24,9 @@ export function spring(s: number, hz = 2.2, z = 0.7): number {
 /** '#rrggbb' as red, green and blue from 0 to 255. */
 export const rgb = (c: string): number[] => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
 
+/** The same with a fourth number, how opaque it is, for a colour as the canvas writes it down: '#rrggbb' or 'rgba(…)'. */
+export const rgba = (c: string): number[] => (c[0] === '#' ? [...rgb(c), 1] : c.match(/[\d.]+/g)!.map(Number));
+
 /** How bright a colour looks: 0.05 for black, 1.05 for white. */
 export const light = (c: number[]): number => c.reduce((n, v, i) => n + [0.2126, 0.7152, 0.0722][i]! * ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), 0.05);
 

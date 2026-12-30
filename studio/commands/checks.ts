@@ -8,15 +8,16 @@ import { readJson, toText } from '../project/json.ts';
 import { sourcePrint } from '../project/print.ts';
 import type { Project } from '../project/read.ts';
 import { drafts, type Draft } from '../render/export.ts';
+import type { Which } from '../review/rounds.ts';
+import { keptFile } from './ahead.ts';
 import { hintRows, many } from './answer.ts';
 
 export interface Checked { format: Format; lang: Lang; checks: Check[]; file: string; draft?: Draft }      // draft: only if it shows the film as it is now
-type Which = { format: Format; lang: Lang };
 
 /** `made` is the fingerprint of the film right now. */
 async function place(p: Project, { format, lang }: Which) {
   const made = await sourcePrint(p, lang, format), last = drafts(p).find(d => d.format === format && d.lang === lang), draft = last?.made === made ? last : undefined;
-  return { made, last, draft, own: join(p.dir, 'out', `${p.film}-${format}-${lang}.checks.json`), beside: draft?.file.replace(/\.mp4$/, '.checks.json') };
+  return { made, last, draft, own: keptFile(p, { format, lang }), beside: draft?.file.replace(/\.mp4$/, '.checks.json') };
 }
 
 /** Runs all ten. What they say about a draft is kept beside it by runChecks, and only that lets the film be approved. Without a draft it is kept for the studio page. */

@@ -99,7 +99,7 @@ async function read(root: string, film: string, old: Project | undefined, made?:
 
   const dir = filmDir(root, film), broken: Broken[] = [], text = (name: string): string => { const f = join(dir, name); return existsSync(f) ? readFileSync(f, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n') : ''; };
   const json = <T>(path: string): T => { const v = readJson<T>(path); if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new Error('This is no project file.'); return v; };
-  const scenes = Object.fromEntries((existsSync(join(dir, 'scenes')) ? readdirSync(join(dir, 'scenes')).sort() : []).filter(f => /^s\d\d\.js$/.test(f)).map(f => [f.slice(0, 3), join(dir, 'scenes', f)]));
+  const scenes = Object.fromEntries((existsSync(join(dir, 'scenes')) ? readdirSync(join(dir, 'scenes')).sort() : []).filter(f => /^(s\d\d|shared)\.js$/.test(f)).map(f => [f.slice(0, -3), join(dir, 'scenes', f)]));
   const before = old && { ...old, scenes };                                    // a scene that is gone by now can not be looked for
   /** Tries one file together with everything that has worked before: so nobody blames the wrong one. */
   const part = async <K extends keyof Project>(key: K, path: string, get: () => Project[K], instead = before?.[key]): Promise<Project[K]> => {

@@ -2,8 +2,11 @@
 import { z } from 'zod';
 import { PLACES } from '../checks/places.ts';
 import { FilmError } from '../engine/error.ts';
+import { PRESETS } from '../engine/presets.ts';
 import type { Format } from '../engine/types.ts';
+import { newFilm, SEQUENCES, type Sequence } from '../project/new.ts';
 import { StudioError } from '../project/paths.ts';
+import type { Project } from '../project/read.ts';
 import type { Op } from '../project/store.ts';
 import { answer, many, nextLine } from './answer.ts';
 import { explain } from './errors.ts';
@@ -30,12 +33,13 @@ export const show: Command<{ film?: string; part?: Part; lang?: string }> = {
 
 /** The state of a film. A mistake in the plan takes only the seconds away. */
 async function view(ctx: Ctx, name: string, wanted?: string, code = false): Promise<View> {
-  const [{ readProject }, { problems }, { states }, { filmFor }, { readEvents }, { openNotes }] = await Promise.all([import('../project/read.ts'), import('../project/problems.ts'), import('../project/approve.ts'), import('../project/film.ts'), import('../project/events.ts'), import('../project/notes.ts')]);
+  const [{ readProject }, { problems }, { states }, { filmFor }, { readEvents }, { openNotes }, { roundsOver }] = await Promise.all([import('../project/read.ts'), import('../project/problems.ts'), import('../project/approve.ts'), import('../project/film.ts'), import('../project/events.ts'), import('../project/notes.ts'), import('../review/rounds.ts')]);
   const p = readProject(ctx.root, name), language = wanted ?? p.script.lang, found = problems(p, { voice: true });
   let film: View['film'] = null;
   try { film = filmFor(p, language); } catch (e) { if (!(e instanceof FilmError)) throw e; if (!found.length) found.push({ code: e.code, text: e.message, where: e.where, level: 'stop' }); }
   if (code) found.push(...(await import('../project/scene-code.ts')).sceneIssues(p));
-  return { p, lang: language, film, rows: await states(p), problems: found, notes: openNotes(ctx.root, name), log: readEvents(ctx.root, name) };
+  const rows = await states(p);
+  return { p, lang: language, film, rows, problems: found, notes: openNotes(ctx.root, name), log: readEvents(ctx.root, name), over: await roundsOver(p, rows) };
 }
 
 async function allFilms(ctx: Ctx): Promise<Result> {
@@ -54,13 +58,16 @@ async function allFilms(ctx: Ctx): Promise<Result> {
 
 const placesFor = (format: Format): string => Object.keys(PLACES).filter(id => PLACES[id]!.format === format).join(', ');
 
-export const newOne: Command<{ film: string; title?: string; from?: 'starter' | 'empty'; lang?: string[]; tall?: string; wide?: string; brand?: string }> = {
+const BRIEF = 'for whom the film is, what they should do afterwards, and where it is shown. For a film in only one format delete the line place-tall or place-wide of the other one', FACTS = 'every claim with its source, one line each: - F1: what is claimed | source: where it comes from';
+const sequences = Object.keys(SEQUENCES) as Sequence[];
+
+export const newOne: Command<{ film: string; title?: string; from?: 'starter' | 'empty' | Sequence; lang?: string[]; tall?: string; wide?: string; brand?: string }> = {
   name: 'new', title: 'Make a new film that already runs', short: 'New film',
-  about: 'Makes the folder projects/<film>/ with everything a film needs. The starter has three scenes that run right away and show how texts, movements and the drawing kit are used: change them step by step. "empty" has one scene with nothing in it, for a plan of your own. Before you plan, ask the person what the film is for, who sees it and where, and write it into brief.md.',
+  about: 'Makes the folder projects/<film>/ with everything a film needs. The best beginning is a whole film made of tried scenes, laid out for both formats: choose in "from" the one that fits. It runs right away with the words and photos of a sample program, and the answer lists what you replace, in the right order. Until the last sample is gone nobody can approve or export the film. The starter is only a small example of texts, movements and the drawing kit. "empty" has one scene with nothing in it, for a plan of your own. Before you plan, ask the person what the film is for, who sees it and where, and write it into brief.md.',
   input: z.strictObject({
     film: z.string().max(60).describe('Short name for the film and its folder: small letters, digits and hyphens, for example "wissensdatenbank"'),
     title: z.string().optional().describe('Title that people see, for example "Wissensdatenbank"'),
-    from: z.enum(['starter', 'empty']).optional().describe('"starter" (if left out) or "empty"'),
+    from: z.enum(['starter', 'empty', ...sequences]).optional().describe(`A whole film to begin with: ${sequences.map(x => `"${x}": ${SEQUENCES[x].fits}`).join('; ')}. Or "starter" (if left out), a small example, or "empty"`),
     lang: z.array(z.string()).optional().describe('Languages, the main one first: ["en"] or ["de", "en"]. Left out: the language of the brand kit. There is a voice for de and en'),
     tall: z.string().optional().describe(`Where the tall film is shown, which decides which edges stay free: ${placesFor('tall')}. Left out: instagram-reel`),
     wide: z.string().optional().describe(`Where the wide film is shown: ${placesFor('wide')}. Left out: website`),
@@ -68,22 +75,41 @@ export const newOne: Command<{ film: string; title?: string; from?: 'starter' | 
   }),
   args: ['film'], writes: true, tool: true,
   async run({ film, ...o }, ctx) {
-    const [{ newFilm }, { readProject }] = await Promise.all([import('../project/new.ts'), import('../project/read.ts')]);
-    newFilm(ctx.root, film, o);
-    const p = readProject(ctx.root, film), { title, duration, scenes, languages } = p.script, dir = `projects/${film}/`;
+    const { readProject } = await import('../project/read.ts'), sample = sequences.includes(o.from as Sequence); newFilm(ctx.root, film, o);
+    const missing = sample && await noPhotos(ctx, readProject(ctx.root, film)), p = readProject(ctx.root, film), { title, duration, scenes, languages } = p.script, dir = `projects/${film}/`;
     return answer(ctx, film, [
-      `The film "${title}" is in ${dir}: ${duration} s, ${many(scenes.length, 'scene')}, ${languages.join(' and ')}, tall for ${p.brief.places.tall}, wide for ${p.brief.places.wide}. ${o.from === 'empty' ? 'Its only scene is empty.' : 'It runs already, with example texts.'}`, '',
-      'Write these by hand',
-      `  ${dir}brief.md       for whom the film is, what they should do afterwards, and where it is shown. For a film in only one format delete the line place-tall or place-wide of the other one`,
-      `  ${dir}facts.md       every claim with its source, one line each: - F1: what is claimed | source: where it comes from`,
-      `  ${dir}scenes/s01.js  what a scene draws. The drawing kit is described in .claude/skills/make-film/scenes.md, tried scenes lie in studio/patterns/`,
-      `  ${dir}assets/        pictures, named in assets.json. shots.json says which screens npx studio shoot photographs`, '',
-      'Change these only with op (npx studio help op)',
-      '  the plan: scenes, lines, texts, cues. The decisions: movements, starts, effects, music, colours', '',
-      `Look at it: npx studio look ${film}. See every name and value: npx studio show ${film}`,
+      `The film "${title}" is in ${dir}: ${duration} s, ${many(scenes.length, 'scene')}, ${languages.join(' and ')}, tall for ${p.brief.places.tall}, wide for ${p.brief.places.wide}. ${sample ? 'It runs already, with the words and the photos of a sample program. Nobody can approve or export it before all of them are replaced.' : o.from === 'empty' ? 'Its only scene is empty.' : 'It runs already, with example texts.'}`, missing, '',
+      ...(sample ? toReplace(p) : [
+        'Write these by hand', `  ${dir}brief.md       ${BRIEF}`, `  ${dir}facts.md       ${FACTS}`,
+        `  ${dir}scenes/s01.js  what a scene draws. The drawing kit is described in .claude/skills/make-film/scenes.md, tried scenes lie in studio/patterns/`,
+        `  ${dir}assets/        pictures, named in assets.json. shots.json says which screens npx studio shoot photographs`, '',
+        'Change these only with op (npx studio help op)',
+        '  the plan: scenes, lines, texts, cues. The decisions: movements, starts, effects, music, colours', '',
+        `Look at it: npx studio look ${film}. See every name and value: npx studio show ${film}`,
+      ]),
     ], { data: { film, dir: p.dir } });
   },
 };
+
+/** Takes the photos that the patterns show. Without them there is a film all the same, and this says what is wrong. */
+async function noPhotos(ctx: Ctx, p: Project): Promise<string | false> {
+  ctx.say('Taking the photos of the sample program.');
+  try { await (await import('../render/shoot.ts')).shoot(p); return false; } catch (e) { const { text, fix } = explain(e, { command: 'shoot', film: p.film, root: ctx.root, who: ctx.who }); return `Its photos are still missing: ${text} ${fix.replace(/\.$/, '')}. Then: npx studio shoot ${p.film}`; }
+}
+
+/** All samples in a film of patterns, in the order in which they can be replaced: the plan before the photos, and the photos before the scenes that name words in them. */
+function toReplace({ film, script: { lang, lines, texts, cues }, assets }: Project): string[] {
+  const dir = `projects/${film}/`, quote = (text = '') => `"${text.replace(/\n/g, '\\n')}"`, waits = (id: string) => cues.flatMap(({ id: cue, at }) => { const [line, word] = (at[lang] ?? '').split(':'); return line === id && word ? [`, cue ${cue} waits for "${word}"`] : []; }).join('');
+  return [
+    'Replace in this order',
+    `1. ${dir}brief.md, by hand and with the person: ${BRIEF}`, `2. ${dir}facts.md, by hand: ${FACTS}`,
+    `3. The words, with op: each one together with its fact in the same call, for example {"do":"set","at":"lines/l1/text/${lang}","to":"…"} and {"do":"set","at":"lines/l1/fact","to":"F1"}. A cue that waits for a word of the line changes with it. A note that is true as it is only gets the fact "none". Then the person approves the plan`,
+    ...lines.map(l => `   lines/${l.id} ${quote(l.text[lang])}${waits(l.id)}`), ...texts.map(t => `   texts/${t.id} ${t.role} ${quote(t.text[lang])}`),
+    `4. ${dir}assets/shots.json, by hand: the photos${assets.length ? ` ${assets.map(a => a.id).join(', ')}` : ''}. They show a sample program. Yours show the same parts of the real product, each of them whole: "around" with words that stand in it, and a "width" of 350 to 430, so that its letters are large in the tall film, too. Then: npx studio shoot ${film}`,
+    `5. ${dir}scenes/shared.js, by hand: only the block SHOW at its top. It names your photos and the words in them, letter by letter, and each line says what it is and what happens without it. Every size and every place follows from it. The scenes stay as they are, unless you want to draw something of your own`, '',
+    `Look at it now and after every step: npx studio look ${film}, and with --format wide. npx studio check ${film} says what is wrong. Now only check 10 is red, because of the samples`,
+  ];
+}
 
 const PATH = 'The path to what changes: <list>/<id>/<field>, for example "moves/s01.screen/tall/x" or "texts/cta/text/de"';
 const CHANGE = z.discriminatedUnion('do', [
@@ -91,6 +117,9 @@ const CHANGE = z.discriminatedUnion('do', [
   z.strictObject({ do: z.literal('add'), at: z.string().describe('The list that gets a new entry, for example "texts" or "music/sections"'), item: z.looseObject({ id: z.string() }).describe('The whole new entry with its id'), before: z.string().optional().describe('Id of the entry before which it goes. Left out: at the end') }),
   z.strictObject({ do: z.literal('remove'), at: z.string().describe('The entry that goes, for example "effects/s01.pop"') }),
 ]);
+
+/** How a layer arrives, out of the engine, so that the words and the numbers are always those of the picture. */
+const ARRIVES = Object.entries(PRESETS).map(([name, { dur, from: { y, s, r } }]) => `${name} takes ${dur} s from ${[y && `${Math.abs(y)} px ${y > 0 ? 'below' : 'above'}`, s !== 1 && `${Math.round(s * 100)} % of its size`, r && `turned by ${r} degrees`].filter(Boolean).join(' and ')}`).join(', ');
 
 export const op: Command<{ film: string; ops: Op[]; why?: string }> = {
   name: 'op', title: 'Change the plan, the texts, the movements or the sound of a film', short: 'Change the film',
@@ -108,7 +137,8 @@ lines id "l1", scene, fact, text {"de":"…"}, say? {"de":"…"} spelling for th
 texts id, role headline|label|ui|cta|note, fact, text {"de":"…"} with \\n for a new line
 cues id, at {"de":"l4"} start of line l4, "l4:sieben" that word in it, "l4:das#2" its second use
 starts id "l1", t: when the line begins
-moves id "s01.screen" (scene before the dot), name for the person, cue with off? or t, preset pop|rise|spring|calm, until?, tall and wide {"x","y","s"?,"r"?,"o"?}: middle in pixels, size (1), degrees (0), opacity (1)
+moves id "s01.screen" (scene before the dot), name for the person, cue with off? or t, preset ${Object.keys(PRESETS).join('|')}, until?, tall and wide {"x","y","s"?,"r"?,"o"?}: middle in pixels, size (1), degrees (0), opacity (1), where it stands when it has arrived
+The presets: ${ARRIVES}
 effects id "s01.pop", kind hit|impact|whoosh|riser|pop|clack|shutter|type|tick|bell, cue with off? or t, gain? (1 is normal), pan? (-1 left to 1 right), note? (higher or lower by so many semitones), every? and count? (seconds between, how often)
 music/sections id "s01", layers of tick|kick|half|clap|hat|hat16|bass|drive|arp|pad|bell, cut (Hz)
 holds id "s03.read", from, to, why: time in which people read

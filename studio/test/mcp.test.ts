@@ -16,7 +16,7 @@ import { COMMANDS } from '../commands/index.ts';
 import type { Edit } from '../engine/types.ts';
 import { readEvents } from '../project/events.ts';
 import { LIMIT } from '../render/sheet.ts';
-import { makeRoot, readFile, type TestRoot } from './helpers.ts';
+import { change, makeRoot, readFile, type TestRoot } from './helpers.ts';
 
 const STUDIO = resolve(import.meta.dirname, '..'), REPO = resolve(STUDIO, '..');
 const TOOLS = COMMANDS.filter(c => c.tool);
@@ -186,7 +186,9 @@ describe('mcp: the tools', { timeout: 600_000 }, () => {
   it('long work stays alive, and stops completely', async () => {
     const { client, pid } = await open('claude-code');
     try {
-      const made = await call(client, 'new', { film: 'kurz', from: 'empty' }); assert.ok(!made.isError, textOf(made));      // three seconds are long enough
+      const made = await call(client, 'new', { film: 'kurz', from: 'empty' }); assert.ok(!made.isError, textOf(made));      // for the photo
+      // What is red without an MP4 is not exported. So the film goes back to what it was before the tests above have moved it, and its photo says that it claims nothing.
+      cpSync(join(import.meta.dirname, 'fixtures', 'mini'), t.dir, { recursive: true }); change<{ assets: { fact?: string }[] }>(join(t.dir, 'assets', 'assets.json'), a => { a.assets[0]!.fact = 'none'; });
       const long = async (name: string, input: object): Promise<string> => {
         const times = [performance.now()], messages: string[] = [], onprogress = (p: { message?: string }) => { times.push(performance.now()); messages.push(p.message ?? ''); };
         const r = await call(client, name, { film: 'kurz', ...input }, { onprogress, resetTimeoutOnProgress: true, timeout: 60_000 }), longest = Math.max(...[...times.slice(1), performance.now()].map((x, i) => x - times[i]!));
@@ -194,16 +196,16 @@ describe('mcp: the tools', { timeout: 600_000 }, () => {
       };
       // An export talks all the time. This page keeps the photo waiting for ten seconds, and nobody says a word.
       writeFileSync(join(t.root, 'projects', 'kurz', 'assets', 'leise.html'), '<!doctype html><h1>Produkt</h1>'); writeFileSync(join(t.root, 'projects', 'kurz', 'assets', 'shots.json'), JSON.stringify({ version: 1, shots: [{ id: 'leise', url: 'projects/kurz/assets/leise.html', size: [400, 300], scale: 1, steps: [{ wait: 10 }] }] }));
-      const [film, photo] = await Promise.all([long('export', { format: 'tall', ahead: true }), long('shoot', {})]); assert.match(film, /kurz-tall-de-draft\.mp4/); assert.match(photo, /leise: leise\.png/);
+      const [film, photo] = await Promise.all([long('export', { film: 'mini', format: 'tall', ahead: true }), long('shoot', {})]); assert.match(film, /mini-tall-de-draft\.mp4/); assert.match(photo, /leise: leise\.png/);
       assert.deepEqual(below(pid), []);
 
       const stop = new AbortController(); let working = false;
-      const stopped = call(client, 'export', { film: 'kurz', format: 'wide', ahead: true }, { signal: stop.signal, onprogress: () => { working ||= below(pid).some(x => /ffmpeg/.test(x)); if (working) stop.abort(); } });
+      const stopped = call(client, 'export', { film: 'mini', format: 'wide', ahead: true }, { signal: stop.signal, onprogress: () => { working ||= below(pid).some(x => /ffmpeg/.test(x)); if (working) stop.abort(); } });
       await assert.rejects(stopped);
       for (const end = Date.now() + 40_000; below(pid).length && Date.now() < end;) await sleep(250);
       assert.deepEqual(below(pid), [], 'no browser and no ffmpeg is left');
       assert.ok(!(await call(client, 'show', { film: 'mini' })).isError);
-      assert.ok(!existsSync(join(t.root, 'projects', 'kurz', 'out', 'kurz-wide-de-draft.mp4')));
+      assert.ok(!existsSync(join(t.dir, 'out', 'mini-wide-de-draft.mp4')));
     } finally { await client.close(); }
   });
 

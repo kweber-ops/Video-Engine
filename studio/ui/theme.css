@@ -383,6 +383,7 @@ option { background: var(--raised); }
 .curve > i b { position: absolute; left: -4px; top: -4.5px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
 .curve > i[data-off] { opacity: .35; }
 .motion .choice { margin-bottom: 6px; }
+.motion .choice button { padding: 0 4px; }
 .motion .choice [aria-checked="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .pick { display: grid; grid-template-columns: 68px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 28px; flex: none; }
 .pick select { min-width: 0; width: 100%; }

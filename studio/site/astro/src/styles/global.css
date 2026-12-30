@@ -4,15 +4,17 @@
 @custom-variant dark (&:is(.dark, .dark *));
 
 /* The page stands on the grid of the film: its margin is the safe margin of the picture, its type has the size of the headlines in the film.
-   So one left line runs through logo, headlines and cards in every window. --pic is one pixel of the film, as large as it is in this window. */
+   So one left line runs through logo, headlines and cards in every window. --pic is one pixel of the film, as large as it is in this window.
+   --view is the height of the window without --bar, the strip that holds the button on a phone. */
 :root {
-  --gw: 1920; --gh: 1080; --safe: 120;
-  --pic: min(100cqw / var(--gw), 100svh / var(--gh));
+  --gw: 1920; --gh: 1080; --safe: 120; --bar: 0px; --view: calc(100svh - var(--bar));
+  --pic: min(100cqw / var(--gw), var(--view) / var(--gh));
   --edge: calc((100cqw - var(--gw) * var(--pic)) / 2 + var(--safe) * var(--pic));
   --size-claim: clamp(1.75rem, calc(var(--pic) * 96), 6.5rem);
   --size-head: clamp(1.625rem, calc(var(--pic) * 64), 4.25rem);
   --size-lead: clamp(1.0625rem, calc(var(--pic) * 27), 1.625rem);
-  --gap: clamp(4.5rem, calc(var(--pic) * 150), 10rem);
+  --size-ask: clamp(1.375rem, calc(var(--pic) * 42), 2.75rem);
+  --gap: clamp(3rem, calc(var(--pic) * 104), 7rem);
 }
 @media (orientation: portrait) {
   :root {
@@ -20,12 +22,16 @@
     --size-claim: clamp(2.125rem, calc(var(--pic) * 104), 5rem);
     --size-head: clamp(1.75rem, calc(var(--pic) * 84), 3.75rem);
     --size-lead: clamp(1.0625rem, calc(var(--pic) * 44), 1.5rem);
+    --size-ask: clamp(1.375rem, calc(var(--pic) * 62), 2.5rem);
   }
 }
+@media screen and (orientation: portrait) and (max-width: 47.99rem) { .acts { --bar: 4.25rem; } }
 /* In a low, narrow window the film stands in the middle with room at both sides. Text needs that room more. */
 @media (max-width: 30rem) { :root { --edge: min(1.875rem, calc((100cqw - var(--gw) * var(--pic)) / 2 + var(--safe) * var(--pic))); } }
 
 @layer base {
+  /* In a window larger than the film the words grow with it. Whoever has set larger letters in the browser keeps them. */
+  html { font-size: max(100%, min(100vw / 120, 100vh / 67.5)); }
   *, ::before, ::after { border-color: var(--border); }
   body { background: var(--background); color: var(--foreground); font: 400 1.125rem/1.55 var(--body); }
   h1, h2, h3 { font-family: var(--display); font-weight: 600; line-height: 1.06; letter-spacing: var(--track); text-wrap: balance; }
@@ -41,6 +47,7 @@
 @layer components {
   .page { container-type: inline-size; position: relative; overflow-x: clip; }
   .dark { background: var(--background); color: var(--foreground); }
+  .on-dark { color: var(--foreground); }
 
   /* ---- things that come more than once */
   .button { display: inline-flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: .5rem 1.75rem; border-radius: var(--pill); background: var(--primary); color: var(--primary-foreground); font-weight: 600; line-height: 1.2; text-align: center; }
@@ -51,8 +58,19 @@
   .link { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 500; text-decoration: underline 1px; text-underline-offset: .35em; }
   .link:hover { text-decoration-thickness: 2px; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.75rem; }
-  .section { padding: var(--gap) var(--edge); scroll-margin-top: calc(var(--gap) / -2); }
-  .section > h2 { font-size: var(--size-head); }
+  /* Three distances, so that a page has a rhythm. Each kind of section has its own, page.json can ask for less or more. */
+  .little { --air: .5; }
+  .much { --air: 1.7; }
+  .section { padding: calc(var(--gap) * var(--air, 1)) var(--edge); }
+  .section > h2 { max-width: 20em; font-size: var(--size-head); }
+  /* A section on the ground of its scene. Where the one beside it is as light or as dark, the two melt into each other. That light lies on the ground, and the words stand above it. */
+  .own { --ground: var(--wide-ground); --above: var(--wide-above, transparent); --below: var(--wide-below, transparent); position: relative; background: var(--ground); }
+  .own::before, .own::after { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: min(6rem, 7svh); background: linear-gradient(var(--above), transparent); pointer-events: none; }
+  .own::after { inset: auto 0 0; height: 6rem; background: linear-gradient(transparent, var(--below)); }
+  .own > :is(h2, .lead, .note, .under), .two figcaption { position: relative; z-index: 2; }
+  .take::before, .take::after { display: none; }                                  /* stills that stand one below the other fade by themselves */
+  @media (orientation: portrait) { .own { --ground: var(--tall-ground); --above: var(--tall-above, transparent); --below: var(--tall-below, transparent); } }
+  /* Everything that is read in lines is as wide as so many of its own letters: the letters grow with the window. */
   .lead { font-size: var(--size-lead); line-height: 1.45; color: var(--muted-foreground); }
   .note { font-size: .875rem; line-height: 1.4; color: var(--muted-foreground); }
 
@@ -66,106 +84,214 @@
   .logo .whole { width: 8.5rem; object-fit: contain; object-position: left; }
   .logo b { display: block; font-weight: 700; color: var(--word-1); }
   .logo span span { display: block; font-weight: 500; color: var(--word-2); }
-  .top ul { display: flex; gap: 2rem; }
-  .top li a { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: 1rem; font-weight: 500; white-space: nowrap; }
-  .top li a:hover { text-decoration: underline 1px; text-underline-offset: .35em; }
+  .top nav > ul { display: flex; gap: 2rem; }
+  .top :is(li a, summary) { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: 1rem; font-weight: 500; white-space: nowrap; }
+  .top li a:hover, .top [open] summary { text-decoration: underline 1px; text-underline-offset: .35em; }
+  .top details { display: none; position: relative; }
+  .top summary { list-style: none; cursor: pointer; }
+  .top summary::-webkit-details-marker { display: none; }
+  .top details ul { position: absolute; right: 0; top: 100%; padding: .5rem 1.5rem; border-radius: var(--radius); background: var(--card); color: var(--card-foreground); box-shadow: 0 .75rem 2.5rem color-mix(in srgb, var(--night) 22%, transparent); }
   .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.5rem 3rem; padding: 3rem var(--edge); }
   .foot ul { display: flex; flex-wrap: wrap; gap: .25rem 2rem; }
   .foot li a { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: 1rem; }
   .foot li a:hover { text-decoration: underline 1px; text-underline-offset: .35em; }
-  @media (max-width: 47.99rem), (max-height: 30rem), (max-width: 56rem) and (orientation: portrait) { .top ul { display: none; } }
+  @media (max-width: 47.99rem), (max-height: 30rem), (max-width: 56rem) and (orientation: portrait) { .top nav > ul { display: none; } .top details { display: block; } }
+  /* The step to take, while no other button for it is in sight. scroll.ts says when, and whether it stands on a dark section. */
+  .bar { display: none; position: fixed; z-index: 4; inset: auto 0 0; height: var(--bar); padding: .5rem var(--edge); background: var(--background); visibility: hidden; }
+  .bar.on { visibility: visible; }
+  @media (orientation: portrait) and (max-width: 47.99rem) { .acts .bar { display: grid; } .acts .foot { padding-bottom: calc(1.5rem + var(--bar)); } }
 
   /* ---- the film as part of the page. Without a script, with reduced motion and on paper it is a row of stills, each with its words. */
   .take {
-    --W: var(--wide-w); --H: var(--wide-h); --zoom: var(--wide-zoom); --ax: var(--wide-ax); --ay: var(--wide-ay); --tx: var(--wide-tx); --ty: var(--wide-ty); --mx: var(--wide-mx); --my: var(--wide-my); --ground: var(--wide-ground);
-    --u: calc(min(100cqw / var(--W), 100svh / var(--H)) * var(--zoom));
-    --room: 100svh;
-    position: relative; background: var(--ground);
+    --W: var(--wide-w); --H: var(--wide-h); --zoom: var(--wide-zoom); --ax: var(--wide-ax); --ay: var(--wide-ay); --tx: var(--wide-tx); --ty: var(--wide-ty); --mx: var(--wide-mx); --my: var(--wide-my);
+    --left: var(--wide-left, transparent); --upper: var(--wide-upper, transparent); --right: var(--wide-right, transparent); --lower: var(--wide-lower, transparent);
+    --u: calc(min(100cqw / var(--W), var(--view) / var(--H)) * var(--zoom));
+    --room: var(--view);
   }
   .stage { position: relative; }
   .claim ~ .stage { margin-top: calc(-1 * var(--room)); }
-  .frame { position: relative; container-type: size; height: 100svh; overflow: clip; }
+  .frame { position: relative; isolation: isolate; container-type: size; height: var(--view); overflow: clip; }
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; }
   /* Where stills stand one below the other, the edge of a picture melts into its ground. */
-  .still { position: absolute; inset: 0; overflow: clip; mask-image: linear-gradient(transparent, #000 4rem, #000 calc(100% - 4rem), transparent); }
-  /* The same sum that the engine does, so the canvas takes over from a still without a jump. */
-  .still img { position: absolute; max-width: none; height: auto; left: calc(100cqw * var(--tx) - (var(--ax) + var(--mx)) * var(--u)); top: calc(100cqh * var(--ty) - (var(--ay) + var(--my)) * var(--u)); width: calc((var(--W) + 2 * var(--mx)) * var(--u)); }
+  .still { position: absolute; z-index: -1; inset: 0; overflow: clip; mask-image: linear-gradient(transparent, #000 4rem, #000 calc(100% - 4rem), transparent); }
+  /* The same sum that the engine does, so the canvas takes over from a still without a jump. A side of it that lies inside of the window fades, because the light of the film would end there in a line. */
+  .still img { --l: calc(100cqw * var(--tx) - (var(--ax) + var(--mx)) * var(--u)); --t: calc(100cqh * var(--ty) - (var(--ay) + var(--my)) * var(--u)); --w: calc((var(--W) + 2 * var(--mx)) * var(--u)); --h: calc((var(--H) + 2 * var(--my)) * var(--u));
+    --fx: calc(var(--mx) * var(--u)); --fy: calc(var(--my) * var(--u)); position: absolute; max-width: none; height: auto; left: var(--l); top: var(--t); width: var(--w);
+    mask-image: linear-gradient(to right, transparent, #000 clamp(0px, var(--l) * 8, var(--fx)), #000 calc(100% - clamp(0px, (100cqw - var(--l) - var(--w)) * 8, var(--fx))), transparent), linear-gradient(transparent, #000 clamp(0px, var(--t) * 8, var(--fy)), #000 calc(100% - clamp(0px, (100cqh - var(--t) - var(--h)) * 8, var(--fy))), transparent); mask-composite: intersect; }
+  /* Something in the film ends exactly where its picture ends, and the window shows more than the picture. There it fades into the ground instead of ending in a straight line, and behind that edge there is only the ground.
+     The more of the ground this window shows, the longer it fades. If the edge lies outside of the window, nothing changes. */
+  .soft .frame::before { --x: calc(100cqw * var(--tx) - var(--ax) * var(--u)); --y: calc(100cqh * var(--ty) - var(--ay) * var(--u)); --x2: calc(var(--x) + var(--W) * var(--u)); --y2: calc(var(--y) + var(--H) * var(--u)); --most: calc(var(--H) * var(--u) * .08);
+    content: ""; position: absolute; inset: 0 0 auto; height: 100lvh; pointer-events: none;
+    background: linear-gradient(to right, var(--left) var(--x), transparent calc(var(--x) + min(var(--most), max(0px, var(--x) * 8)))), linear-gradient(var(--upper) var(--y), transparent calc(var(--y) + min(var(--most), max(0px, var(--y) * 8)))),
+      linear-gradient(to right, transparent calc(var(--x2) - min(var(--most), max(0px, (100cqw - var(--x2)) * 8))), var(--right) var(--x2)), linear-gradient(transparent calc(var(--y2) - min(var(--most), max(0px, (100cqh - var(--y2)) * 8))), var(--lower) var(--y2)); }
 
   /* What the film leaves free: beside it in a wide window, above it in a tall one. */
   .claim, .words { --free: var(--wide-free); --beside: max(15rem, calc(100cqw * var(--tx) + (var(--free) - var(--ax)) * var(--u) - var(--edge) - 2.5rem)); }
-  .claim { position: relative; z-index: 1; display: grid; align-content: center; justify-items: start; min-height: var(--room); padding: clamp(3.25rem, 14svh, 5.5rem) var(--edge) clamp(2rem, 9svh, 4.5rem); pointer-events: none; }
+  .claim { position: relative; z-index: 2; display: grid; align-content: center; justify-items: start; min-height: var(--room); padding: clamp(3.25rem, 14svh, 5.5rem) var(--edge) clamp(2rem, 9svh, 4.5rem); pointer-events: none; }
   .claim > * { pointer-events: auto; max-width: var(--beside); }
-  /* If its longest word does not fit beside the film, a headline gets a little smaller. If that is not enough, the check of the page says so. */
-  .claim h1 { font-size: max(var(--size-claim) * .8, min(var(--size-claim), var(--beside) / var(--widest))); line-height: 1.02; }
-  .claim .lead { margin-top: clamp(.75rem, 3svh, 1.5rem); max-width: min(31rem, var(--beside)); }
+  /* The product and its maker: the only line that may stand above a headline. */
+  .claim .name { margin-bottom: clamp(.5rem, 2.2svh, 1.25rem); font: 600 var(--size-lead)/1.3 var(--display); letter-spacing: var(--track); text-wrap: balance; }
+  /* If its longest word does not fit beside the film, a headline gets a little smaller. If that is not enough, the check of the page says so. Letters of twice the size may get smaller than that. */
+  .claim h1 { font-size: max(min(var(--size-claim) * .8, 8.5cqw), min(var(--size-claim), var(--beside) / var(--widest))); line-height: 1.02; }
+  .claim .lead { margin-top: clamp(.75rem, 3svh, 1.5rem); max-width: min(24.5em, var(--beside)); }
   /* A button has an edge of its own and may stand a little nearer to the film than a text. */
   .claim .actions { margin-top: clamp(1.25rem, 4svh, 2.25rem); max-width: calc(var(--beside) + 1.5rem); }
   .words { position: absolute; left: var(--edge); top: max(4.5rem, 12svh); max-width: var(--beside); }
-  .words h2 { font-size: max(var(--size-head) * .8, min(var(--size-head), var(--beside) / var(--widest))); max-width: 14em; }
-  .words p { margin-top: .9rem; max-width: 37rem; }
+  .words h2 { font-size: max(min(var(--size-head) * .8, 8.5cqw), min(var(--size-head), var(--beside) / var(--widest))); max-width: 14em; }
+  .words p { margin-top: .9rem; max-width: 29em; }
   @media (max-height: 30rem) { .words { top: 1.5rem; } .words p { margin-top: .5rem; } }
-  /* While the picture is empty, the words have the stage for themselves. */
-  .alone { height: 60svh; }
-  .alone .words { inset: 0 var(--edge); max-width: 60rem; display: grid; align-content: center; }
+  /* While the film waits, the words have the stage for themselves, down to the first line at which something stands. */
+  .bare { height: 60svh; }
+  .alone .words { --over: var(--wide-over, 99999); inset: 0 var(--edge) auto; height: min(100cqh, calc(100cqh * var(--ty) + (var(--over) - var(--ay)) * var(--u))); max-width: 60rem; display: grid; align-content: center; }
   .alone h2 { font-size: var(--size-claim); }
-  .frame .note { position: absolute; left: var(--edge); bottom: clamp(.75rem, 3.5svh, 2rem); }
-  .anchor { position: absolute; left: 0; bottom: calc((var(--of) - var(--n)) * 100svh); }
+  .frame > .note { position: absolute; left: var(--edge); bottom: clamp(.75rem, 3.5svh, 2rem); }
+  :is(.claim, .words) .note { display: none; }
+  .note-words :is(.claim, .words) .note { display: block; margin-top: 0; padding-top: .75rem; }
+  .note-words .frame > .note { display: none; }
+  .anchor { --less: 0px; position: absolute; left: 0; bottom: calc((var(--of) - var(--n)) * var(--view) - var(--less)); }
+  .anchor.short { --less: calc(var(--view) - 60svh); }                            /* its frame is .bare */
   .travel { display: none; }
 
   @media (orientation: portrait) {
-    .take { --W: var(--tall-w); --H: var(--tall-h); --zoom: var(--tall-zoom); --ax: var(--tall-ax); --ay: var(--tall-ay); --tx: var(--tall-tx); --ty: var(--tall-ty); --mx: var(--tall-mx); --my: var(--tall-my); --ground: var(--tall-ground); --room: calc(100svh * var(--ty) + (var(--tall-room) - var(--ay)) * var(--u)); }
+    .take { --W: var(--tall-w); --H: var(--tall-h); --zoom: var(--tall-zoom); --ax: var(--tall-ax); --ay: var(--tall-ay); --tx: var(--tall-tx); --ty: var(--tall-ty); --mx: var(--tall-mx); --my: var(--tall-my); --left: var(--tall-left, transparent); --upper: var(--tall-upper, transparent); --right: var(--tall-right, transparent); --lower: var(--tall-lower, transparent); --room: calc(var(--view) * var(--ty) + (var(--tall-room) - var(--ay)) * var(--u)); }
     .claim, .words { --beside: calc(100cqw - 2 * var(--edge)); }
     .claim { align-content: start; padding: 5.25rem var(--edge) 3.25rem; }
     .claim .lead { margin-top: 1rem; }
     .claim .actions { margin-top: 1.5rem; max-width: none; }
-    .frame:not(.alone) .words { top: max(1.5rem, 7svh); }
+    /* The strip with the button moves the film up by its share of the window, and the words go with it. */
+    .frame:not(.alone) .words { --top: max(1.5rem, 7svh - var(--bar) * var(--ty)); top: var(--top); min-height: calc(var(--room) - var(--top) - 1rem); display: flex; flex-direction: column; }
     .words p { margin-top: .6rem; }
-    .frame .note { bottom: auto; top: calc(var(--room) - 2.25rem); }
+    .alone .words { --over: var(--tall-over, 99999); }
+    /* The note stands right above the film. If the words reach down to it, it stands below them. */
+    .frame > .note { bottom: auto; top: calc(var(--room) - 2.25rem); }
+    .words .note { display: block; margin-top: auto; padding-top: .75rem; }
+    .beat > .note, .note-edge .words .note { display: none; }
+    .note-edge .frame > .note { display: block; top: auto; bottom: clamp(.75rem, 3.5svh, 2rem); }
   }
 
   @media screen and (prefers-reduced-motion: no-preference) {
+    .live .take::before, .live .take::after { display: block; }
     .live .stage { height: 100lvh; overflow: clip; }
     .live .pinned .stage { position: sticky; top: 0; }
-    .live .stage .frame { position: absolute; inset: 0 0 auto; height: 100svh; overflow: visible; }
+    .live .stage .frame { position: absolute; inset: 0 0 auto; height: var(--view); overflow: visible; }
     .live .still { overflow: visible; mask-image: none; }
     .live .frame:not(.now) :is(.still, .note), .live .on .still { display: none; }
     .live .on canvas { visibility: visible; }
-    .live .words { opacity: 0; transition: opacity .1s; }
-    .live .now .words { opacity: 1; transition: opacity .18s .08s; }
+    .live .words > * { opacity: 0; transition: opacity .1s; }
+    .live .now .words > * { opacity: 1; transition: opacity .18s .08s; }
     .live .travel { display: block; height: calc(var(--lead, 0px) + (var(--screens) - 1) * 100svh); }
     .live .anchor { bottom: calc(100lvh + (1 - var(--stop)) * (var(--screens) - 1) * 100svh); }
   }
 
-  /* ---- the finished film */
-  /* The button stands above the picture, not on it: there it covers nothing of any film, and whoever jumps here sees it at once in every window. */
-  .film { --shape: var(--wide-shape); position: relative; margin-top: 2.5rem; }
-  .film .button { gap: .75rem; }
-  .film svg { width: 1rem; height: 1rem; fill: currentColor; }
-  /* Always the shape of the film, also in low windows, and the line lies around it: so nothing is cut off, and no dark edge shows beside the picture. */
-  .screen { display: block; width: min(100%, 88svh * var(--shape)); aspect-ratio: var(--shape); border-radius: var(--radius); box-shadow: 0 0 0 1px var(--border); overflow: clip; }
-  .screen img { width: 100%; height: 100%; object-fit: cover; }
-  .live picture.screen { cursor: pointer; }
-  @media (orientation: landscape) {
-    .film .button { position: absolute; right: 0; bottom: calc(100% + 2.5rem + var(--size-head) * .53); translate: 0 50%; }
-    .section:has(> .film) > :is(h2, .lead) { max-width: calc(100% - 16rem); }
+  /* Somebody has set the letters of the browser so large that the film leaves them no room (Page.astro). Then the words push it down, and nobody has to read them on a picture. */
+  .plain .top { position: static; height: auto; flex-wrap: wrap; padding: 1rem var(--edge) 0; background: var(--background); }
+  .plain :is(.claim, .words) { --beside: calc(100cqw - 2 * var(--edge)); }
+  .plain .claim { min-height: 0; padding-block: 1.5rem; }
+  .plain .claim ~ .stage { margin-top: 0; }
+  .plain .frame { container-type: normal; height: auto; display: flow-root; }
+  .plain .frame .words { position: static; height: auto; min-height: 0; max-width: none; padding: 2rem var(--edge) 1rem; }
+  .plain .frame > .note { position: static; padding: .75rem var(--edge); }
+  .plain .still { position: relative; display: block; container-type: size; height: var(--view); }
+  @media (orientation: portrait) {
+    .plain .claim { min-height: var(--room); }
+    .plain .claim ~ .stage, .plain .beat .still { margin-top: calc(-1 * var(--room)); }
+    .plain .frame .words { min-height: var(--room); }
   }
-  @media (orientation: portrait) { .film { --shape: var(--tall-shape); margin-top: 1.5rem; } .screen { margin-top: 1.5rem; } }
-  video::cue { font: 500 1.125rem/1.35 var(--body); }
 
-  /* ---- text */
-  .text { display: grid; gap: 1.5rem 4rem; }
-  .text .lead { max-width: 40rem; }
-  .answers { margin-top: 3rem; }
-  .answers > div { display: grid; gap: .5rem 3rem; padding-block: 1.75rem; border-top: 1px solid var(--border); }
-  .answers dt { font: 600 1.375rem/1.25 var(--display); letter-spacing: var(--track); text-wrap: balance; }
-  .answers dd { max-width: 38rem; color: var(--muted-foreground); text-wrap: balance; }                          /* answers are short, and a last line of two words looks lost */
-  .call { display: grid; gap: 2rem 3rem; justify-items: start; padding: clamp(2rem, calc(var(--pic) * 100), 6rem) clamp(1.5rem, calc(var(--pic) * 80), 5rem); border-radius: var(--radius); background: var(--card); color: var(--card-foreground); }
-  .call h2 { font-size: var(--size-head); }
-  .call .lead { margin-top: .9rem; max-width: 34rem; }
-  @media (min-width: 60rem) and (orientation: landscape) {
-    .text, .answers > div { grid-template-columns: 5fr 7fr; }
-    .call { grid-template-columns: 1fr auto; align-items: end; }
+  /* ---- a piece of the film beside a few words. It is as high as the window, only the window cuts it, and on all other sides it melts into the ground. */
+  .piece { overflow: clip; }
+  .piece img { width: 100%; height: 100%; object-fit: cover; }
+  .say { --big: var(--size-head); --beside: calc(100cqw - 2 * var(--edge)); position: relative; z-index: 2; }
+  .call .say { --big: var(--size-claim); }
+  .say h2 { max-width: 14em; font-size: max(min(var(--big) * .8, 8.5cqw), min(var(--big), var(--beside) / var(--widest))); }
+  .say .lead { margin-top: 1.25rem; max-width: 24.5em; }
+  .say :is(.actions, .note) { margin-top: 2rem; }
+  .closeup { padding-block: calc(var(--gap) * (var(--air, 1) - .5)); }
+  .closeup .say { padding-inline: var(--edge); }
+  /* What it is about fills .72 of the picture (geometry.ts, ABOUT). It fades only in the room around that. */
+  .closeup .piece { container-type: size; aspect-ratio: 1; margin-top: 1.25rem; }
+  .closeup picture { --about: calc(.72 * max(100cqw, 100cqh)); --fx: clamp(0px, (100cqw - var(--about)) / 2, 14cqw); --fy: clamp(0px, (100cqh - var(--about)) / 2, 4rem); display: block; height: 100%; mask-image: linear-gradient(transparent, #000 var(--fy), #000 calc(100% - var(--fy)), transparent); }
+  @media (orientation: landscape) {
+    .closeup { --share: 41.67cqw; --gutter: 2.5rem; display: grid; grid-template-columns: var(--share) minmax(0, 1fr); align-items: center; }
+    .call.closeup { --share: 50cqw; }
+    .closeup .say { --beside: calc(var(--share) - var(--edge) - var(--gutter)); padding: 2.5rem var(--gutter) 2.5rem var(--edge); }
+    /* A long text makes the section high. Higher than this the piece would lose both sides of what it is about. */
+    .closeup .piece { --inner: to right; height: 100%; min-height: min(var(--view), 58cqw); max-height: calc((100cqw - var(--share)) * 1.2); aspect-ratio: auto; margin: 0; }
+    .closeup picture { mask-image: linear-gradient(var(--inner), transparent, #000 var(--fx)), linear-gradient(transparent, #000 var(--fy), #000 calc(100% - var(--fy)), transparent); mask-composite: intersect; }
+    .closeup.left { grid-template-columns: minmax(0, 1fr) var(--share); }
+    .left .say { order: 2; padding: 2.5rem var(--edge) 2.5rem var(--gutter); }
+    .left .piece { --inner: to left; }
   }
+  @media (orientation: landscape) and (max-height: 30rem) { .closeup { --share: 52cqw; --gutter: 1.5rem; } }
+
+  /* ---- two pieces side by side, from edge to edge: today without colour, and then */
+  .compare { padding-block: calc(var(--gap) * var(--air, 1)); }
+  .compare > h2 { max-width: calc(20em + 2 * var(--edge)); padding-inline: var(--edge); font-size: var(--size-head); }
+  .two { display: grid; gap: 2.75rem 0; }
+  .compare > h2 + .two { margin-top: clamp(1.75rem, calc(var(--pic) * 64), 4rem); }
+  .two .piece { aspect-ratio: 1.12; }
+  .two figure:first-child .piece { filter: grayscale(1) brightness(.94); }
+  .two figcaption { padding: 1.5rem var(--edge) 0; }
+  .two :is(h2, h3) { font-size: var(--size-ask); line-height: 1.15; }
+  .two figure:first-child :is(h2, h3) { color: var(--muted-foreground); }
+  .two .lead { margin-top: .6rem; max-width: 25.5em; }
+  @media (orientation: landscape) {
+    .two { grid-template-columns: 1fr 1fr; }
+    .two .piece { aspect-ratio: auto; height: min(45cqw, 88svh); }
+    .two figcaption { padding-right: 2.5rem; }
+    .two figure:last-child figcaption { padding-inline: 2.5rem var(--edge); }
+    .plain .two { grid-template-columns: none; }
+    .plain .two figure figcaption { padding-inline: var(--edge); }
+  }
+
+  /* ---- words as large as in the film, without a box and without a line */
+  .run { max-width: 26em; font: 500 clamp(1.5rem, calc(var(--pic) * 46), 3rem)/1.28 var(--display); letter-spacing: var(--track); text-wrap: pretty; }
+  .run :is(h2, p) { display: inline; font: inherit; letter-spacing: inherit; hyphens: manual; }
+  .run h2 { font-weight: 600; }
+  .run .line { display: block; }
+  .run p { color: var(--muted-foreground); }
+  .sentence { padding-block: calc(var(--gap) * var(--air, 1) * 2); }
+  .sentence .run { max-width: none; font-size: min(calc(var(--pic) * var(--size)), (100cqw - 2 * var(--edge)) / var(--widest)); font-weight: 600; line-height: 1.04; }
+  .answers { display: grid; gap: clamp(2.25rem, calc(var(--pic) * 76), 5rem) clamp(2.5rem, calc(var(--pic) * 110), 7rem); margin-top: clamp(1.75rem, calc(var(--pic) * 72), 4.5rem); }
+  .answers dt { font: 600 var(--size-ask)/1.18 var(--display); letter-spacing: var(--track); text-wrap: balance; }
+  .answers dd { margin-top: .75rem; max-width: 28.5em; font-size: var(--size-lead); line-height: 1.45; color: var(--muted-foreground); }
+  /* As on a card of the film: the question in grey, the answer in ink. */
+  .short dt { color: var(--muted-foreground); }
+  .short dd { margin-top: .25em; font: 600 var(--size-ask)/1.18 var(--display); letter-spacing: var(--track); color: var(--foreground); text-wrap: balance; }
+  .answers + .note { margin-top: clamp(2.25rem, calc(var(--pic) * 72), 4.5rem); }
+  .two + .note { margin-top: 2rem; padding-inline: var(--edge); }
+  .answers .note { margin-top: .75rem; font: 400 1rem/1.4 var(--body); letter-spacing: 0; color: var(--muted-foreground); }
+  .text { display: grid; gap: 1.5rem 4rem; }
+  .text .lead { max-width: 32em; }
+  .text .answers { margin-top: 0; }
+  /* What stands beside its headline may be longer than the window. Then the headline waits for the end of it. */
+  @media (min-width: 60rem) and (orientation: landscape) { .short { grid-template-columns: 1fr 1fr; } .text { grid-template-columns: 5fr 7fr; } .text > h2 { position: sticky; top: 3rem; align-self: start; } .text > .note { grid-column: 2; } }
+  .call.section { padding-block: calc(var(--gap) * var(--air, 1) * 1.6); }
+  @media (min-width: 60rem) and (orientation: landscape) { .call.section .say { --beside: calc((100cqw - 2 * var(--edge)) * .58 - 4rem); display: grid; grid-template-columns: 7fr 5fr; column-gap: 4rem; align-items: end; } .call.section h2 { grid-row: 1 / span 2; } }
+
+  /* ---- the finished film: one more scene, with a sign on it. Together with the line below it, it fits into the window. */
+  .cinema { padding-bottom: calc(var(--gap) * var(--air, 1) / 2); }
+  .cinema > .lead { margin-top: 1rem; max-width: 30em; }
+  .film { --shape: var(--wide-shape); --around: var(--wide-around); --sx: var(--wide-sx); --sy: var(--wide-sy); --left: var(--wide-left, transparent); --right: var(--wide-right, transparent); position: relative; container-type: size; height: min(100cqw / (var(--shape)), var(--view) - 5.5rem); margin: clamp(1.25rem, calc(var(--pic) * 48), 3rem) calc(-1 * var(--edge)) 0; overflow: clip; }
+  .film picture { position: absolute; inset: 0; mask-image: linear-gradient(transparent, #000 4rem, #000 calc(100% - 4rem), transparent); }
+  /* The picture shows more than the film does, so that it goes on up to the edges of the window. In its middle it is as large as the film that takes its place. */
+  .film img { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: auto; max-width: none; height: calc(100% * var(--around)); mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent); }
+  /* Where the film does not go on in what the page draws beside it, there is only the ground beside it, and the film fades into that. The more of it the window shows, the longer it fades. */
+  .film picture::after { --x: calc((100cqw - 100cqh * var(--shape)) / 2); --most: min(8cqh, max(0px, var(--x) * 8)); content: ""; position: absolute; inset: 0; background: linear-gradient(to right, var(--left) var(--x), transparent calc(var(--x) + var(--most))), linear-gradient(to left, var(--right) var(--x), transparent calc(var(--x) + var(--most))); }
+  .film a { position: absolute; inset: 0; }
+  /* It never gets larger than the free place that was found for it on the picture (draw-page.ts, "sign"). */
+  .film svg { --sign: min(clamp(5rem, 8cqw, 8.5rem), 18cqh); position: absolute; left: calc(50cqw + (var(--sx) - .5) * 100cqh * var(--shape)); top: calc(100cqh * var(--sy)); translate: -50% -50%; width: var(--sign); padding: calc(var(--sign) * .3); border-radius: 50%; background: var(--primary); fill: var(--primary-foreground); transition: scale .2s; }
+  .film a:hover svg { scale: 1.06; }
+  /* The link is as wide as the window, so a line around it would stand outside of it. */
+  .film a:focus-visible { outline: none; }
+  .film a:focus-visible svg { outline: 3px solid var(--ring); outline-offset: 4px; }
+  .film video { position: relative; display: block; height: 100%; aspect-ratio: var(--shape); margin-inline: auto; }
+  .under { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 2rem; min-height: 5.5rem; }
+  .under .note { font-size: 1rem; }
+  .under .button, .done .note { display: none; }
+  .done .button { display: inline-flex; }
+  .said { flex: 1 1 18rem; min-height: 2.7em; align-content: center; font-weight: 500; line-height: 1.35; text-align: center; white-space: pre-line; }
+  @media (orientation: portrait) { .film { --shape: var(--tall-shape); --around: var(--tall-around); --sx: var(--tall-sx); --sy: var(--tall-sy); --left: var(--tall-left, transparent); --right: var(--tall-right, transparent); } .film svg { --sign: min(clamp(5rem, 8cqw, 8.5rem), 14cqh); } .said { order: -1; flex-basis: 100%; } }
 
   /* ---- licences */
   .papers { padding: 8rem var(--edge) var(--gap); }
@@ -178,23 +304,29 @@
   .papers p { margin-top: 1rem; max-width: 44rem; font-size: 1rem; }
 
   @media print {
-    .top ul, .skip, .claim .actions, .actions a[href^="#"], canvas, .film .button, .alone .still { display: none; }
+    .top nav, .skip, .bar, .claim .actions, .actions a[href^="#"], canvas, .film a, .under .button, .bare .still, .own::before, .own::after, .frame::before, .film picture::after { display: none; }
     /* Nobody can press a button on paper, so it says where it leads. */
-    .call .actions a { min-height: 0; padding: 0; color: var(--foreground); background: none; }
+    .call .actions a { display: inline; padding: 0; color: var(--foreground); background: none; text-align: left; }
     .call .actions a::after { content: ": " attr(href); }
     .claim ~ .stage { margin-top: 0; }
-    .claim, .section, .foot { min-height: 0; padding: 1.5rem 0; }
-    .call { padding: 0; }
+    .claim, .section, .closeup, .compare, .foot { min-height: 0; padding: 1.5rem 0; }
     .top { position: static; }
     .frame { container-type: normal; height: auto; padding-block: 1rem; display: flex; flex-direction: column-reverse; gap: .75rem; }
-    .words, .frame .note, .still, .still img { position: static; max-width: none; }
-    .still { mask-image: none; }
+    .words, .alone .words, .frame > .note, .still, .still img { position: static; height: auto; max-width: none; }
+    .frame:not(.alone) .words { min-height: 0; }
+    .still, .still img, .piece picture, .film picture, .film img { mask-image: none; }
     .still img { width: 100%; height: 7.5cm; object-fit: cover; }
-    .screen { width: auto; aspect-ratio: auto; box-shadow: none; }
-    .screen img { width: auto; height: auto; max-width: 100%; max-height: 11cm; }
+    .closeup, .two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .closeup .say, .two figcaption, .compare > h2, .two + .note { padding: 0; }
+    .closeup .piece, .two .piece { container-type: normal; height: auto; min-height: 0; aspect-ratio: 1; margin: 0; }
+    .film { container-type: normal; height: auto; margin: 1rem 0 0; }
+    .film picture, .film img { position: static; translate: none; }
+    .film img { height: auto; max-width: 100%; max-height: 11cm; }
+    .under { min-height: 0; }
     /* Paper is white, also where the page is dark. */
-    .dark :is(h2, .lead, .note) { color: var(--night); }
-    .frame, .film, .answers > div, .call { break-inside: avoid; }
+    .dark, .on-dark { --foreground: var(--night) !important; --muted-foreground: var(--night) !important; --card-foreground: var(--night) !important; --word-1: var(--night) !important; --word-2: var(--night) !important; color: var(--night); }
+    .on-dark .logo img { filter: brightness(0); }
+    .frame, .film, .answers > div, .closeup, figure { break-inside: avoid; }
     h2 { break-after: avoid; }
   }
 }

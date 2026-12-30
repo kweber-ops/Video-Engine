@@ -119,10 +119,10 @@ function listen(film: string): void {
 
 /** Tells how a job has ended, and where its result can be seen. */
 function ended(job: Job): void {
-  const { state: is, line, error, input } = job, red = error?.code === 'check-failed', { done, tab: place } = wordsOfJob(job), tab = red ? 'checks' : place, shows = { ...(input.format ? { format: input.format as Format } : {}), ...(input.lang ? { lang: input.lang as Lang } : {}) };
+  const { state: is, line, error, input } = job, early = error?.code === 'red-already', red = early || error?.code === 'check-failed', { done, tab: place } = wordsOfJob(job), tab = red ? 'checks' : place, shows = { ...(input.format ? { format: input.format as Format } : {}), ...(input.lang ? { lang: input.lang as Lang } : {}) };
   const action = tab && (tab !== now.tab || (red && shows.format && shows.format !== now.format)) && !now.state!.phone ? { action: { name: red ? 'Look at the checks' : 'Look at it', run: () => set({ tab, ...shows }) } } : {};
   if (is === 'done') { if (now.state!.phone || (tab !== now.tab && !(job.do === 'check' && now.tab === 'approve'))) say({ text: `${done}.`, ...action }); }      // in the open panel everybody sees it
-  else if (red) say({ text: `${done}: ${error.text.replace(/^FAILED: /, '')}`.replace(': the draft is there,', ','), ...action });
+  else if (red) say({ text: early ? error!.text : `${done}: ${error!.text.replace(/^FAILED: /, '')}`.replace(': the draft is there,', ','), ...action });      // early: nothing was exported
   else if (is === 'failed') refused(error ?? { code: 'failed', text: line });
 }
 

@@ -5,4 +5,4 @@ import type { Block } from '../../../data.ts';
 interface Props { part: Block & { kind: 'part' } }
 const { part } = Astro.props, Part = parts[part.part]! as unknown as (props: Record<string, unknown>) => any;
 ---
-<div class:list={[part.dark && 'dark']}><Part {...part.props} id={part.id} /></div>
+<div class:list={[part.air, part.dark && 'dark']}><Part {...part.props} id={part.id} /></div>

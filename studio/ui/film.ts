@@ -31,7 +31,7 @@ async function loadCode(list: Record<string, string>): Promise<void> {
   scenes = [...scenes.filter(s => !loaded.some(x => x.id === s.id)), ...loaded.filter(s => current(s.id))];
   for (const id of Object.keys(list)) if (current(id)) delete broken[id];
   for (const i of issues) if (current(i.scene)) broken[i.scene] = i;
-  if (film && player) { player.update(film, scenes); again(); learn(Object.keys(list)); }
+  if (film && player) { player.update(film, scenes); again(); learn(list.shared ? film.scenes.map(s => s.id) : Object.keys(list)); }
 }
 
 /** Fonts and pictures. What is already there is not loaded again. */
@@ -46,17 +46,17 @@ async function loadPictures(f: Film): Promise<void> {
 /** Draws one moment. If the scene has a mistake, the last good picture stays and the mistake is told. */
 function draw(t: number): void {
   if (!player || !film || !canvas.width) return;
-  const id = film.scenes.findLast(s => t >= s.from)?.id ?? '', file = `scenes/${id}.js`; let issue: SceneIssue | undefined;
+  const id = film.scenes.findLast(s => t >= s.from)?.id ?? ''; let issue: SceneIssue | undefined;
   try { player.seek(t); good = { film, scenes, t }; } catch (e) {
     issue = issueOf(e, id);
     if (good) try { player.update(good.film, good.scenes); player.seek(good.t); } catch { /* then the picture stays empty */ } finally { player.update(film, scenes); }
   }
   drawn = !issue;
   // What the check of the code has stopped is the newer mistake: the page never gets such a file, so what was drawn is the version before it. The server knows the line, a browser does not say it.
-  const stopped = problems.find(p => p.level === 'stop' && p.where.startsWith(`${id}.js:`)), empty = !good?.scenes.some(s => s.id === id);
-  if (stopped) { tell({ scene: id, file, empty, newer: true, line: Number(stopped.where.split(':')[1]), text: stopped.text.replace(/^scenes\/s\d\d\.js, line \d+: /, '') }); return; }
-  issue = broken[id] ?? issue;
-  tell(issue ? { scene: id, text: issue.message, file, empty, ...(issue.line ? { line: issue.line } : {}), ...(issue.t === undefined ? {} : { t: issue.t }) } : missing ? { scene: '', text: missing } : null);
+  const stopped = problems.find(p => p.level === 'stop' && [id, 'shared'].some(x => p.where.startsWith(`${x}.js:`))), empty = !good?.scenes.some(s => s.id === id);
+  if (stopped) { const [scene = '', line] = stopped.where.split('.js:'); tell({ scene, file: `scenes/${scene}.js`, empty, newer: true, line: Number(line), text: stopped.text.replace(/^scenes\/\w+\.js, line \d+: /, '') }); return; }
+  issue = broken[id] ?? broken.shared ?? issue;
+  tell(issue ? { scene: issue.scene, text: issue.message, file: `scenes/${issue.scene}.js`, empty, ...(issue.line ? { line: issue.line } : {}), ...(issue.t === undefined ? {} : { t: issue.t }) } : missing ? { scene: '', text: missing } : null);
 }
 onTick(draw);
 

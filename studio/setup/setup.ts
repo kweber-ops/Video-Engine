@@ -11,14 +11,14 @@ import type { Lang } from '../engine/types.ts';
 import { patiently } from '../project/events.ts';
 import { homeDir, StudioError } from '../project/paths.ts';
 import { print } from '../project/print.ts';
-import { VOICE_LIST, type Voice } from '../voice/voices.ts';
+import { EAR, VOICE_LIST, type Download } from '../voice/voices.ts';
 import { forgetTools, onPath, pythonDir, run, voiceDir } from './tools.ts';
 
 export interface SetupOptions { home?: string; signal?: AbortSignal; say(text: string): void }
 
 const WIN = process.platform === 'win32', MAC = process.platform === 'darwin', AGAIN = 'Then run it again: npx studio setup', FETCH = join(import.meta.dirname, 'fetch.mjs');
 const REQUIREMENTS = join(import.meta.dirname, 'requirements.txt'), PRINT = 'requirements.print', ROOM = 550;        // MB for the Python packages: 390 stay, the rest are the downloads while they are unpacked
-const mb = (bytes: number): string => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+export const mb = (files: Download['files']): string => `${Math.max(1, Math.round(files.reduce((n, f) => n + f.bytes, 0) / 1e6))} MB`;
 /** A download or an installer has given up for this reason. With what a person can do then. */
 const failed = (reason: string): StudioError => new StudioError('setup-failed', reason, `${/fingerprint/.test(reason) ? 'It arrived damaged, or something in your network changes files on their way. If this comes again, take another network or ask whoever looks after yours.'
   : /answers with (?:408|429|5\d\d)/.test(reason) ? 'The server is busy. Wait ten minutes.'
@@ -29,14 +29,19 @@ const failed = (reason: string): StudioError => new StudioError('setup-failed', 
   : /cannot be written|permission denied|read-only|WinError 5\b/i.test(reason) ? 'Give yourself the right to write into this folder, or name another one in the setting STUDIO_HOME.' : 'Check the connection to the internet.'} ${AGAIN}`);
 const lastLine = (e: Error): string => e.message.split('\n').at(-1)!;
 
-/** The German voice always, other languages with `langs`. */
-export async function setup(o: SetupOptions & { langs?: Lang[] }): Promise<void> {
+/** The German voice always, other languages with `langs`, and with `ears` the ear that listens to them. */
+export async function setup(o: SetupOptions & { langs?: Lang[]; ears?: boolean }): Promise<void> {
   const langs = ['de', ...(o.langs ?? [])], all = Object.values(VOICE_LIST), strange = langs.find(l => !all.some(v => v.lang === l));
   if (strange) throw new StudioError('no-voice', `There is no voice for the language "${strange}" yet. Possible are ${all.map(v => v.lang).join(', ')}.`);
   const python = pythonState(o.home), browser = browserTrouble();                  // both take a second to answer, so they are asked at the same time
-  await installPython(o, python);
-  for (const v of all) if (langs.includes(v.lang)) await installVoice(v, o);
-  await installBrowser(o, browser);
+  try {
+    await installPython(o, python);
+    for (const v of all) if (langs.includes(v.lang)) await installVoice(v, o);
+    await installBrowser(o, browser);
+    if (o.ears) await installVoice(EAR, o);                                       // last, because nobody has to have it: if it cannot be loaded, the rest is there
+  } catch (e) {                                                                   // without its options another try would leave out what was wished for, and nobody would notice
+    throw Object.assign(e as StudioError, { fix: (e as StudioError).fix?.replace(/npx studio setup$/, `$&${o.langs?.length ? ` --lang ${o.langs.join(' ')}` : ''}${o.ears ? ' --ears' : ''}`) });
+  }
 }
 
 // ---- Python
@@ -164,18 +169,24 @@ function why(said: string[]): string {
   return first ?? said.at(-1) ?? 'it ended without a message.';
 }
 
-// ---- voices
+// ---- voices and the ear
 
 const sha256 = async (file: string): Promise<string> => { const h = createHash('sha256'); for await (const part of createReadStream(file)) h.update(part as Buffer); return h.digest('hex'); };
 
+/** The files of a voice or of the ear that are not here yet, or not as they should be. */
+export async function lacking(v: Download, home?: string): Promise<Download['files']> {
+  const lacks: Download['files'] = [];
+  for (const f of v.files) { const file = join(voiceDir(home), f.name); if (statSync(file, { throwIfNoEntry: false })?.size !== f.bytes || await sha256(file) !== f.sha256) lacks.push(f); }
+  return lacks;
+}
+
 /** The certificates of a company network. Node 24 and newer do not start with both this and --use-openssl-ca, which some companies set. */
 const SYSTEM_CA: Record<string, string> = /--use-openssl-ca\b/.test(process.env.NODE_OPTIONS ?? '') ? {} : { NODE_USE_SYSTEM_CA: '1' };
-/** Downloads the files of a voice that are not here yet, or not as they should be. */
-export async function installVoice(v: Voice, o: SetupOptions): Promise<void> {
-  const dir = voiceDir(o.home), due: Voice['files'] = [];
-  tidy(dir);
-  for (const f of v.files) { const file = join(dir, f.name); if (statSync(file, { throwIfNoEntry: false })?.size !== f.bytes || await sha256(file) !== f.sha256) due.push(f); }
-  if (due.length) o.say(`Downloading the voice ${v.name} (${v.licence}), ${mb(due.reduce((n, f) => n + f.bytes, 0))}.`);
+/** Downloads what is lacking of a voice or of the ear. */
+export async function installVoice(v: Download, o: SetupOptions): Promise<void> {
+  const dir = voiceDir(o.home); tidy(dir);
+  const due = await lacking(v, o.home);
+  if (due.length) o.say(`Downloading the ${'lang' in v ? `voice ${v.name}` : v.name} (${v.licence}), ${mb(due)}.`);
   for (const f of due) {
     await run(process.execPath, ['--disable-warning=UNDICI-EHPA', FETCH, f.url, join(dir, f.name), String(f.bytes), f.sha256], { signal: o.signal, env: { NODE_USE_ENV_PROXY: '1', ...SYSTEM_CA }, line: t => { if (/ MB$/.test(t)) o.say(`  ${t}`); } })
       .catch((e: StudioError) => { tidy(dir); throw e.code === 'stopped' ? e : failed(lastLine(e)); });

@@ -35,15 +35,15 @@ export const listText = (): string => {
 
 const EXAMPLES: Record<string, string[]> = {
   show: ['show', 'show wissensdatenbank', 'show wissensdatenbank --part texts'],
-  new: ['new wissensdatenbank --title "Wissensdatenbank"', 'new preis --title "Was es kostet" --lang de,en --from empty'],
+  new: ['new wissensdatenbank --title "Wissensdatenbank" --from question', 'new preis --title "Was es kostet" --lang de,en --from empty'],
   op: [
     'op mini set moves/s01.screen/tall/x 320 --why "more room at the edge"', 'op mini set texts/place/text/de "Alles an einem Ort."', 'op mini set moves/s01.screen/until null',
-    'op mini add texts "@text.json" --before cta', 'op mini remove effects/s01.pop', 'op mini --file plan.json --why "first plan"',
+    'op mini add texts "@text.json" --before cta', 'op mini remove effects/s01.pop', 'op mini --file projects/mini/out/plan.json --why "first plan"',
   ],
   note: ['note mini 3 "Der Preis kommt jetzt bei 12 s, nach dem Kärtchen."'], voice: ['voice mini', 'voice mini --line l1,l3 --again'], sound: ['sound mini'],
   look: ['look mini', 'look mini --at 1.5,3 --format wide', 'look mini --scene s02 --sheet', 'look mini --cuts', 'look mini --at 4.6-5.2', 'look mini --at 1.5 --zoom 100,300,800,400', 'look mini --at 1.5 --draft'],
   stills: ['stills mini', 'stills mini --scene s02'], shoot: ['shoot mini', 'shoot mini mails contracts'], check: ['check mini', 'check mini --format tall'], export: ['export mini', 'export mini --format tall --ahead'],
-  review: ['review mini --format tall', 'review mini --format tall --answer "@answer.txt"'], site: ['site mini new', 'site mini build --ahead', 'site mini look --at kontakt --size phone', 'site mini check'],
+  review: ['review mini --format tall', 'review mini --format tall --answer "@answer.txt"'], site: ['site mini new', 'site mini build --ahead', 'site mini look --calm', 'site mini look --at kontakt --size phone', 'site mini look --size 1024x768', 'site mini check'],
   part: ['part mini https://21st.dev/@author/components/name --code part.tsx --name vergleich'], open: ['open', 'open mini', 'open mini --stay'],
 };
 const SIGN: Record<Field['kind'], string> = { flag: '', number: ' <number>', numbers: ' <number,number>', text: ' <text>', texts: ' <name,name>', json: ' <json>' };

@@ -9,7 +9,7 @@ export default {
 
     k.bg(k.color.paper);
     k.glow(app.x, app.y, 900, k.color.accent2, 0.22);
-    k.logo(k.mo('s03.logo', t), k.pick(92, 84));
+    k.logo(k.mo('s03.logo', t), 104);                                                          // where the sign was. At least 300 px wide, so that people remember it
     k.type('go', k.mo('s03.go', t), { size: k.pick(150, 104), w: k.pick(950, 690), align: 'left', color: k.color.ink });
     k.card(k.mo('s03.cta', t), { w: k.pick(950, 815), h: k.pick(136, 128), fill: k.color.accent, r: 68 }, () => k.type('brand.cta', { x: 0, y: 0 }, { size: k.pick(68, 58), w: k.pick(840, 710), color: k.color.onAccent }));   // at its sides at least 0.4 of its height
     k.type('brand.url', k.mo('s03.url', t), { ...small, color: k.color.accent });

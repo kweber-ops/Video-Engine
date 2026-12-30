@@ -1,8 +1,13 @@
 ---
+// The last window belongs to the one step to take.
 import type { Block } from '../../../data.ts';
-import { whole } from '../lib/utils.ts';
+import { head, own, whole } from '../lib/utils.ts';
 import Actions from './Actions.astro';
+import Piece from './Piece.astro';
 interface Props { call: Block & { kind: 'call' } }
 const { call } = Astro.props;
 ---
-<section class:list={['section', call.dark && 'dark']} id={call.id}><div class="call"><div><h2>{call.title}</h2>{call.text && <p class="lead" set:html={whole(call.text)} />}</div><Actions list={call.actions} /></div></section>
+<section class:list={['call', call.large ? 'closeup own' : 'section', call.air, call.dark && 'dark']} id={call.id} style={own(call)}>
+  <div class="say" style={`--widest:${call.widest}`}><h2 set:html={head(call.title)} />{call.text && <p class="lead" set:html={whole(call.text)} />}<Actions list={call.actions} />{call.note && <p class="note">{call.note}</p>}</div>
+  {call.large && <Piece large={call.large} />}
+</section>

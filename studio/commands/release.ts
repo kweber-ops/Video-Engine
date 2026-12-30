@@ -5,7 +5,8 @@ import type { Format, Lang } from '../engine/types.ts';
 import { toUrlPath } from '../project/paths.ts';
 import type { Project } from '../project/read.ts';
 import type { Draft } from '../render/export.ts';
-import { heavy, reviewCommand, roundOf, type Which } from '../review/rounds.ts';
+import { heavy, NEW_ROUNDS, reviewCommand, type Which } from '../review/rounds.ts';
+import { redBefore } from './ahead.ts';
 import { answer, langOf, many, without } from './answer.ts';
 import type { Checked } from './checks.ts';
 import { explain } from './errors.ts';
@@ -52,14 +53,29 @@ const failure = (ok: boolean, text: string, fix: string, r: Result): Result => (
 
 export const exportDraft: Command<{ film: string; format?: Format; lang?: string; ahead?: boolean }> = {
   name: 'export', title: 'Make the MP4 as a draft and run the ten checks on it', short: 'Export a draft',
-  about: 'Draws every picture of the film, mixes the sound, sets the loudness and writes projects/<film>/out/<film>-<format>-<lang>-draft.mp4, then runs the ten checks on exactly this file. It needs the approved plan, the recorded voice and the approved stills. A draft with a red check cannot be approved: repair the film and export again. When all are green the person watches it in the studio and approves it, and only then it gets into renders/. Any later change makes the draft old. This takes a minute or two for each format.',
+  about: 'Draws every picture of the film, mixes the sound, sets the loudness and writes projects/<film>/out/<film>-<format>-<lang>-draft.mp4, then runs the ten checks on exactly this file. It needs the approved plan, the recorded voice and the approved stills. What is red already without an MP4 is said before anything is drawn, and then there is no draft: repair the film and export again. When all are green the person watches it in the studio and approves it, and only then it gets into renders/. Any later change makes the draft old. This takes a minute or two for each format.',
   input: z.strictObject({ film, format: format(every), lang: lang(), ahead }),
   args: ['film'], writes: true, tool: true,
   async run({ film, format, lang, ahead }, ctx) {
-    const [{ readProject }, { addEvent }, { exportFilm }, checks] = await Promise.all([import('../project/read.ts'), import('../project/events.ts'), import('../render/export.ts'), import('./checks.ts')]);
-    const p = readProject(ctx.root, film), language = langOf(p, lang), made: { draft: Draft; checked: Checked }[] = [], pictures: Picture[] = [];
+    const [{ readProject }, { addEvent }, { exportFilm, ready }, checks] = await Promise.all([import('../project/read.ts'), import('../project/events.ts'), import('../render/export.ts'), import('./checks.ts')]);
+    const p = readProject(ctx.root, film), language = langOf(p, lang), list = format ? [format] : formatsOf(p), early: Checked[] = [], made: { draft: Draft; checked: Checked }[] = [], pictures: Picture[] = [];
+    for (const f of list) {
+      const which = { format: f, lang: language };
+      try { await ready(p, { ...which, ahead }); } catch (e) { if (f === list[0]) throw e; break; }                                             // what the second format lacks is said when it is its turn, and the first one is there by then
+      const known = await checks.kept(p, which); ctx.signal?.throwIfAborted();
+      if (known && !redBefore(known).length) { early.push(known); continue; }                                                                   // an old "no" is asked again: a still may have been approved since
+      ctx.say(`Checking ${title(p, f, language)} before anything is drawn, this takes up to a minute.`); early.push(await checks.check(p, which));
+    }
+    const wrong = early.filter(x => redBefore(x).length);
+    if (wrong.length) {
+      const said = early.map(x => `${x.format} ${checks.summary(x.checks)}`).join('; '), text = `This is red already, before anything is drawn: ${said}.`, fix = `npx studio check ${film}`;
+      await addEvent(ctx.root, film, { who: ctx.who, role: 'review', do: 'check', text: `Checked before an export (${language}): ${said}. Nothing was exported` });
+      for (const x of wrong) pictures.push(...await faultsOf(p, x));
+      return answer(ctx, film, [`FAILED: ${text}`, `Nothing was exported. Repair this, then export again. The film as it is now: npx studio look ${film} --sheet`, ...wrong.flatMap(x => ['', `${title(p, x.format, x.lang)}:`, ...checks.checkRows({ checks: redBefore(x) })])],
+        { ok: false, pictures, data: { code: 'red-already', text, fix, checks: early.map(({ format, lang, checks }) => ({ format, lang, checks })) } });
+    }
     let stop: ReturnType<typeof explain> | null = null;
-    for (const f of format ? [format] : formatsOf(p)) {
+    for (const f of list) {
       try {
         const draft = await exportFilm(readProject(ctx.root, film), { format: f, lang: language, ahead, say: ctx.say, signal: ctx.signal }), now = readProject(ctx.root, film);
         ctx.say(`Checking the draft of ${title(now, f, language)}.`);
@@ -76,6 +92,7 @@ export const exportDraft: Command<{ film: string; format?: Format; lang?: string
     return failure(!stop && !bad.length, first, stop?.fix ?? `npx studio check ${film}`, await answer(ctx, film, [
       first, stop && `Fix: ${stop.fix}`,
       ...made.flatMap(({ draft: d, checked }) => ['', `${d.format}: ${toUrlPath(ctx.root, d.file)}, ${d.seconds} s, ${(statSync(d.file).size / 1e6).toFixed(1)} MB, ${d.lufs} LUFS, peak ${d.peak} dBTP`, ...(checked.draft ? [] : ['The film has changed while it was exported, so this draft shows it from before. Export it again.']), ...checks.checkRows(checked)]),
+      ...(stop || bad.length ? [] : ['', `If there is a product page, or will be one: look at the scenes as it draws them before the person approves this film: npx studio look ${film} --mode page. A change in a scene that is only for the page makes the film old as well.`]),
       ...(left.length ? ['', `Made ahead, without ${without(left)}. The person can approve the film only after that. If nothing changes until then, this draft stays good, and only the checks have to run again: npx studio check ${film}`] : []),
     ].filter(x => x !== null), { ok: !stop && !bad.length, pictures, data: { drafts: made.map(x => ({ ...x.draft, checks: x.checked.checks })) } }));
   },
@@ -83,7 +100,7 @@ export const exportDraft: Command<{ film: string; format?: Format; lang?: string
 
 export const review: Command<{ film: string; format?: Format; lang?: string; answer?: string }> = {
   name: 'review', title: 'Let a second assistant look at the film with fresh eyes', short: 'A second pair of eyes',
-  about: 'You know the film too well to see its faults. Without "answer" this makes a folder with everything a reviewer needs: pictures of the whole film, of every change of scene and of every scene, a picture of the sound, the numbers, the texts with their seconds, brief and facts, but nothing about how it was made. The answer says how to start the reviewer. Give back what the reviewer writes, word for word, in "answer": it is kept in the log for the person. Do it when the checks are green. After two rounds a person decides.',
+  about: 'You know the film too well to see its faults. Without "answer" this makes a folder with everything a reviewer needs: pictures of the whole film, of every change of scene and of every scene, a picture of the sound, the numbers, the texts with their seconds, brief and facts, but nothing about how it was made. The answer says how to start the reviewer. Give back what the reviewer writes, word for word, in "answer": it is kept in the log for the person. Do it when the checks are green. After two rounds a person decides, and an answer that comes later is only kept.',
   input: z.strictObject({
     film, format: format('tall, or the only format the brief names'), lang: lang(),
     answer: z.string().optional().describe('The whole answer of the reviewer, word for word: one line for each fault (second | place | problem | sure, likely or unsure | must, should or could | smallest fix), then the verdict'),
@@ -99,8 +116,8 @@ export const review: Command<{ film: string; format?: Format; lang?: string; ans
 type Pack = typeof import('../review/pack.ts');
 
 async function start(ctx: Ctx, p: Project, which: Which, command: string, { reviewPack }: Pack): Promise<Result> {
-  const { dir, round, pictures, checks } = await reviewPack(p, { ...which, say: ctx.say, signal: ctx.signal }), { addEvent } = await import('../project/events.ts'), bad = checks.filter(c => c.state === 'bad'), file = `projects/${p.film}/out/answer.txt`;
-  await addEvent(ctx.root, p.film, { who: ctx.who, role: 'review', do: `review ${which.lang}.${which.format}`, text: `Pictures and numbers for the reviewer are ready (${which.format}, ${which.lang}, round ${round})` });
+  const { dir, round, made, pictures, checks } = await reviewPack(p, { ...which, say: ctx.say, signal: ctx.signal }), { addEvent } = await import('../project/events.ts'), bad = checks.filter(c => c.state === 'bad'), file = `projects/${p.film}/out/answer.txt`;
+  await addEvent(ctx.root, p.film, { who: ctx.who, role: 'review', do: `review ${which.lang}.${which.format}`, to: { round, made }, text: `Pictures and numbers for the reviewer are ready (${which.format}, ${which.lang}, round ${round})` });
   return answer(ctx, p.film, [
     `The folder for the reviewer is ready: ${title(p, which.format, which.lang)}, round ${round} of 2, ${many(pictures, 'picture')} and the film on paper.`, dir, '',
     bad.length > 0 && `${many(bad.length, 'check')} ${bad.length > 1 ? 'are' : 'is'} still red (${bad.map(c => c.id).join(', ')}). Repair that first and make the folder again, otherwise the reviewer tells you what you know already.\n`,
@@ -113,12 +130,11 @@ async function start(ctx: Ctx, p: Project, which: Which, command: string, { revi
 }
 
 async function keep(ctx: Ctx, p: Project, which: Which, command: string, text: string, { readAnswer, reviewAnswer }: Pack): Promise<Result> {
-  const { faults, verdict } = readAnswer(text), round = roundOf(p, which.format, which.lang), must = heavy(faults);
-  await reviewAnswer(p, { ...which, verdict, faults, who: ctx.who });
+  const { faults, verdict } = readAnswer(text), round = await reviewAnswer(p, { ...which, verdict, faults, who: ctx.who }), must = heavy(faults);
   return answer(ctx, p.film, [
-    `Round ${round} of 2 is in the log (${title(p, which.format, which.lang)}): ${faults.length ? `${many(faults.length, 'fault')}, ${must.length} of them "must" or "sure"` : 'no faults'}.${verdict ? ` Verdict: ${verdict}` : ''}`,
+    `${round ? `Round ${round} of 2 is in the log` : 'This is in the log as well, although both rounds are over'} (${title(p, which.format, which.lang)}): ${faults.length ? `${many(faults.length, 'fault')}, ${must.length} of them "must" or "sure"` : 'no faults'}.${verdict ? ` Verdict: ${verdict}` : ''}`,
     ...faults.map((f, i) => `${i + 1}. ${f.weight}, ${f.sure}, ${f.at ? `second ${f.at}, ` : ''}${f.where}: ${f.problem} Fix: ${f.fix}`), '',
     faults.length > 0 && 'Repair what is "must" and what is "sure". Where you do not agree, do not leave it out: tell the person what the reviewer said and why you see it differently.',
-    round === 1 ? (faults.length ? `Then export again and start the second and last round: npx studio export ${p.film} --format ${which.format}, after that ${command}` : 'A second round is not needed. The person decides now.') : 'This was the last round. Tell the person in a few sentences what is repaired and what is still open. They decide now.',
+    round === 1 ? (faults.length ? `Then export again and start the second and last round: npx studio export ${p.film} --format ${which.format}, after that ${command}` : 'A second round is not needed. The person decides now.') : `${round ? 'This was the last round.' : 'This opens no new round.'} Tell the person in a few sentences what is repaired and what is still open. They decide now. ${NEW_ROUNDS}.`,
   ], { data: { round, faults, verdict } });
 }

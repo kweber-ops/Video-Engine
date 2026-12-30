@@ -10,7 +10,7 @@ import { scan } from './state.ts';
  *  GRACE: some commands write their files first and the log a moment later. MINUTE: a file that is saved again and again is one line. */
 const PAUSE = 80, LONGEST = 400, EVERY = 1000, GRACE = 500, MINUTE = 60_000, FEW = 3;
 /** What is written by hand, or must not be. Everything else comes from a command that says so itself. LATE: files that also a command writes. PLAN: the log names every single value that the studio changes in them. */
-const NOTED = /^(scenes\/s\d\d\.js|facts\.md|brief\.md|script\.json|edit\.json|page\.json|assets\/.+|site\/parts\/.+)$/, LATE = /^(assets|site|page\.json)/, PLAN = ['script.json', 'edit.json'];
+const NOTED = /^(scenes\/(s\d\d|shared)\.js|facts\.md|brief\.md|script\.json|edit\.json|page\.json|assets\/.+|site\/parts\/.+)$/, LATE = /^(assets|site|page\.json)/, PLAN = ['script.json', 'edit.json'];
 const CHANGE = /^(?:set|add|remove) (.+)$/s, OF_SCRIPT = /^(title|lang|languages|bpm|duration|productBy|scenes|lines|texts|cues)(\/|$)/, NO_FILES = /^(set|add|remove|file|note|answer|approve|revoke|check|export|review|stills|record|unrecord)\b/;
 
 type Files = Map<string, string>;

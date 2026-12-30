@@ -17,6 +17,12 @@ export function onPage(format: Format, { zoom, at, to }: Required<Placing>, w: n
   return ([l, t, r, b]) => [x(l), y(t), x(r), y(b)];
 }
 
+/** A compound with fewer letters than this stays on one line of a headline: "KI-Systeme". Browsers break after every hyphen. */
+export const COMPOUND = 12;
+
+/** A side of the picture of the film. */
+export type Edge = 'left' | 'upper' | 'right' | 'lower';
+
 export interface Thing { id: string; name: string; box: Box }
 /** What stands still in a picture, or with `moving` everything that can be made out in it. A scene can draw the same thing again inside a lens: the first one counts, because the second one is cut off. */
 export function solid(film: Film, { things, texts }: Seen, moving = false): Thing[] {
@@ -32,9 +38,20 @@ export function solid(film: Film, { things, texts }: Seen, moving = false): Thin
   return out;
 }
 
-interface Way { hold: number; all: number; wait: number }
+/** What of a box lies inside of the picture of the film, and how much room it takes. */
+export const inside = (format: Format, [l, t, r, b]: Box): Box => [Math.max(0, l), Math.max(0, t), Math.min(SIZE[format].w, r), Math.min(SIZE[format].h, b)];
+export const areaOf = ([l, t, r, b]: Box): number => Math.max(0, r - l) * Math.max(0, b - t);
+/** The largest thing in the picture. A card that fills it is only its ground. */
+export const largest = (format: Format, { things }: Seen): Box | undefined => things.filter(x => x.kind !== 'icon').map(x => inside(format, x.box)).filter(b => areaOf(b) && areaOf(b) < SIZE[format].w * SIZE[format].h * .8).sort((a, b) => areaOf(b) - areaOf(a))[0];
+
+/** How much of a piece belongs to what it is about. Each window cuts the piece to its own shape, so that stays in the middle of it. */
+export const ABOUT = .72;
+/** The middle of a square piece in one direction, around something from here to there. If the piece is larger than the picture of the film, it shows the picture in its middle, as far as that something keeps its room. */
+export const middle = (from: number, to: number, side: number, size: number): number => { const own = (from + to) / 2, free = Math.max(0, side * ABOUT - (to - from)) / 2; return side < size ? own : Math.min(own + free, Math.max(own - free, size / 2)); };
+
+interface Way { hold: number; all: number; wait: number; begin?: number }           // a page that an older studio has built knows no beginning
 /** How many seconds of its scenes a stage shows when the reader is this far through it, from 0 to 1. */
-export const leftAt = ({ hold, all, wait }: Way, share: number): number => hold + Math.max(0, share - wait) / (1 - wait) * (all - hold);
+export const leftAt = ({ hold, all, wait, begin = 0 }: Way, share: number): number => Math.max(begin, hold + Math.max(0, share - wait) / (1 - wait) * (all - hold));
 /** The other way round: how far through it the reader is when the stage shows this. */
 export const shareAt = ({ hold, all, wait }: Way, left: number): number => wait + (left - hold) / (all - hold) * (1 - wait);
 

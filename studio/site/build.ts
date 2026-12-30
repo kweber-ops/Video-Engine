@@ -53,7 +53,8 @@ export async function buildPage(p: Project, o: { ahead?: boolean; say(line: stri
     const { data, film, scenes, parts, notes } = await withDrawing(p, filmFor(p, page.lang), d => prepare(p, page, d, { media: join(work, 'public', 'media'), ahead: !!o.ahead }));
     halt();
     writeFileSync(join(work, 'page.json'), JSON.stringify(data));
-    writeFileSync(join(work, 'film.js'), `${scenes.map(s => `import ${s} from ${path(p.scenes[s]!)};`).join('\n')}\nexport const film = ${JSON.stringify(film)};\nexport const scenes = [${scenes.join(', ')}];\n`);
+    const code = [...(p.scenes.shared ? ['shared'] : []), ...scenes];
+    writeFileSync(join(work, 'film.js'), `${code.map(s => `import ${s} from ${path(p.scenes[s]!)};`).join('\n')}\nexport const film = ${JSON.stringify(film)};\nexport const scenes = [${code.join(', ')}];\n`);
     for (const x of parts) { const from = partFile(p, x), code = readFileSync(from, 'utf8'); writeFileSync(join(work, `${x}.astro`), `---\nimport ${exportOf(p, x, code)} from ${path(from)};\n---\n<Part {...Astro.props}${needsReact(from) ? ' client:visible' : ''} />\n`); }
     writeFileSync(join(work, 'parts.css'), parts.flatMap(x => filesOfPart(partFile(p, x))).map(f => `@source ${path(f)};\n`).join(''));      // the classes in them become the styles of the page, so only what was read before counts
     writeFileSync(join(work, 'parts.ts'), `${parts.map((x, i) => `import P${i} from './${x}.astro';`).join('\n')}\nexport const parts = { ${parts.map((x, i) => `'${x}': P${i}`).join(', ')} };\n`);

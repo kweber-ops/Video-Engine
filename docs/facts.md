@@ -25,7 +25,7 @@ Replace it with the facts of your own company, each with the address or the docu
 ## CTA
 
 - Kostenloses Erstgespräch: 30 Minuten, per Video oder bei Ihnen im Büro
-- Adresse: mustermarke.example, Termine: mustermarke.example/kontakt
+- Adresse: muster.example, Termine: muster.example/kontakt
 
 ## Demo-Produkt im Video
 

@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import type { Format, Lang, Move, Problem } from '../engine/types.ts';
 import { nameOf, states, type Item } from '../project/approve.ts';
 import { filmFor } from '../project/film.ts';
+import { patternWords, SAMPLE } from '../project/new.ts';
 import { StudioError } from '../project/paths.ts';
 import { print, sourcePrint } from '../project/print.ts';
 import { problems } from '../project/problems.ts';
@@ -17,29 +18,56 @@ import type { Ctx, Result } from './types.ts';
 const TRIES = 5, MOST = 14;
 
 export async function change(film: string, wanted: Op[], why: string | undefined, ctx: Ctx): Promise<Result> {
-  const reason = why?.trim().replace(/\s+/g, ' '), ops = wanted.map(tidy), before = await stateOf(readProject(ctx.root, film)), done = await write(film, ops, reason, ctx), after = await stateOf(readProject(ctx.root, film));
+  const reason = why?.trim().replace(/\s+/g, ' '), ops = wanted.map(tidy), before = await stateOf(readProject(ctx.root, film)); keepSamples(before.p, ops);
+  const done = await write(film, ops, reason, ctx), after = await stateOf(readProject(ctx.root, film)), { languages } = after.p.script;
   // The log has the reason behind every line. Here one above all of them is enough. A line with a reason of its own keeps it.
   const { events } = done, once = reason && events.length > 1 ? ` – ${reason}` : '', list = events.slice(0, MOST).map(e => `- ${once && e.text.endsWith(once) ? e.text.slice(0, -once.length) : e.text}`), again = await toDo(before, after, done), old = new Set(before.problems.map(x => x.text)), hints = done.problems.filter(x => !old.has(x.text)).map(x => `- ${x.text}`);
   return answer(ctx, film, [
     events.length ? `${many(events.length, 'change')} in "${film}"${once}:` : 'Nothing has changed: the film has exactly these values already.', ...list, events.length > MOST && `- and ${events.length - MOST} more: npx studio show ${film} --part log`,
+    done.left.length > 0 && `Left out: ${done.left.join(', ')}, because the film has only ${languages.join(' and ')}. If it should have more, name them all in the same call: {"do":"set","at":"languages","to":${JSON.stringify([...languages, ...done.left])}}`,
     ...(again.length ? ['', 'Because of that:', ...again.map(x => `- ${x}`)] : []), ...(hints.length ? ['', 'Still to do in the plan:', ...hints] : []),
     ...(events.length ? [lookAt(after.p, before.p, done, again)].flatMap(x => (x ? ['', x] : [])) : []),
   ], { data: done });
 }
 
+/** The mark of a sample goes only together with its words. Otherwise "none" everywhere would be enough, and the question of another product stands in the finished film. Whoever writes the same words once more has decided about them. A note may stay as it is: "sample data" can be true. */
+function keepSamples({ script }: Project, ops: Op[]): void {
+  const facts = new Set(ops.filter(op => op.do === 'set' && op.to !== SAMPLE).map(op => op.at)); let words: Set<string> | undefined;
+  for (const list of ['lines', 'texts'] as const) for (const x of script[list]) {
+    const at = `${list}/${x.id}`; if (x.fact !== SAMPLE || !facts.has(`${at}/fact`) || ('role' in x && x.role === 'note')) continue;
+    const old = Object.entries(x.text).find(([lang, text]) => (words ??= patternWords()).has(text) && ![list, at, `${at}/text`, `${at}/text/${lang}`].some(path => facts.has(path)));
+    if (old) throw new StudioError('sample', `${at} still says ${JSON.stringify(old[1])}, the words of the sample. Another fact alone does not make them right. Nothing was written.`, `Write your words in the same call: {"do":"set","at":"${at}/text/${old[0]}","to":"…"}. If this film needs exactly these, write them there once more`);
+  }
+}
+
 // ---- writing
 
-async function write(film: string, ops: Op[], why: string | undefined, ctx: Ctx): Promise<Applied> {
+async function write(film: string, ops: Op[], why: string | undefined, ctx: Ctx): Promise<Applied & { left: Lang[] }> {
   for (let i = 1; ; i++) {
-    const p = readProject(ctx.root, film), single = ops.flatMap((op, n) => expand(p, op, ops.slice(0, n)).map(x => ({ op: x, n }))), whole = single.length !== ops.length || single.some(({ op, n }) => op !== ops[n]);
+    const p = readProject(ctx.root, film), { fit, left } = fitting(p, ops), single = fit.flatMap((op, n) => (op ? expand(p, op, ops.slice(0, n)).map(x => ({ op: x, n })) : [])), whole = single.length !== ops.length || single.some(({ op, n }) => op !== ops[n]);
     try {
-      return await applyOps(ctx.root, film, single.map(x => x.op), { who: ctx.who, why, ...(whole ? { base: { script: print(p.script), edit: print(p.edit) } } : {}) });
+      return { ...await applyOps(ctx.root, film, single.map(x => x.op), { who: ctx.who, why, ...(whole ? { base: { script: print(p.script), edit: print(p.edit) } } : {}) }), left };
     } catch (e) {
       if (!(e instanceof StudioError)) throw e;
       if (e.code === 'changed' && whole && i < TRIES) continue;                     // somebody else was faster: compare the lists again with what is there now
       throw new StudioError(e.code, named(e.message, single, ops, p.script.lang), e.fix);
     }
   }
+}
+
+const SPOKEN = ['lines', 'texts', 'cues'], WORDS = ['text', 'say', 'speed', 'at'], isThing = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** Every pattern and many a plan hold more languages than the film has. Nobody would see those words, so they go out before the store looks at the rest. `fit` has the changes in their old places, and null for one that is about nothing else. */
+function fitting(p: Project, ops: Op[]): { fit: (Op | null)[]; left: Lang[] } {
+  const has = [...p.script.languages, ...ops.flatMap(op => (op.do === 'set' && op.at === 'languages' && Array.isArray(op.to) ? op.to as Lang[] : []))], left: Lang[] = [];
+  const strange = (name: string): boolean => /^[a-z]{2}(-[a-z\d]{2,8})?$/i.test(name) && !has.includes(name) && left.push(name) > 0;                                // "say" has three letters and is no language
+  const words = (v: unknown): unknown => (isThing(v) ? Object.fromEntries(Object.entries(v).filter(([k]) => !strange(k))) : v), entry = (v: unknown): unknown => (isThing(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, WORDS.includes(k) ? words(x) : x])) : v);
+  const fit = ops.map((op): Op | null => {
+    const [list = '', id, field, lang] = op.at.split('/'), n = left.length; if (!SPOKEN.includes(list) || op.do === 'remove' || (op.do === 'set' && op.to === null)) return op;
+    if (field && !WORDS.includes(field)) return op;
+    const own: Op | null = op.do === 'add' ? { ...op, item: entry(op.item) as typeof op.item } : lang ? (strange(lang) ? null : op) : { ...op, to: field ? words(op.to) : id ? entry(op.to) : Array.isArray(op.to) ? op.to.map(entry) : op.to };
+    return left.length > n ? own : op;
+  });
+  return fit.some(Boolean) ? { fit, left: [...new Set(left)] } : { fit: ops, left: [] };
 }
 
 const LISTS = ['scenes', 'lines', 'texts', 'cues', 'moves', 'starts', 'effects', 'holds', 'music/sections'];
@@ -130,7 +158,8 @@ async function toDo(a: Seen, b: Seen, done: Applied): Promise<string[]> {
   const lost = a.rows.filter(x => x.state === 'ok' && b.rows.some(y => y.what === x.what && y.item === x.item && y.state !== 'ok'));
   if (lost.length) out.push(`No longer approved, the person has to look at it again: ${lost.map(x => nameOf(p, x.what, x.item)).join(', ')}`);
   const late = b.drafts.filter(d => !d.fits && a.drafts.some(x => x.format === d.format && x.lang === d.lang && x.fits));
-  if (late.length) out.push(`The draft (${late.map(d => `${d.format}, ${d.lang}`).join(' and ')}) shows the film from before. When you are done with all changes: npx studio export ${film}${late.length === 1 ? ` --format ${late[0]!.format}` : ''}`);
+  const only = late.length === 1 ? ` --format ${late[0]!.format}` : '';
+  if (late.length) out.push(`The draft (${late.map(d => `${d.format}, ${d.lang}`).join(' and ')}) shows the film from before. When you are done with all changes: npx studio check ${film}${only}, and when nothing is red npx studio export ${film}${only}`);
   return out;
 }
 

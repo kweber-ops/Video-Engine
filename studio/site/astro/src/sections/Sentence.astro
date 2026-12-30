@@ -1,0 +1,8 @@
+---
+// One sentence as large as the headline of the film, and in grey what follows from it. The more letters, the smaller.
+import type { Block } from '../../../data.ts';
+import { ends, head, whole } from '../lib/utils.ts';
+interface Props { sentence: Block & { kind: 'sentence' } }
+const { sentence: s } = Astro.props, letters = s.title.length + (s.text?.length ?? 0), size = letters <= 45 ? 170 : letters <= 80 ? 150 : letters <= 130 ? 120 : 96;
+---
+<section class:list={['section sentence', s.air, s.dark && 'dark']} id={s.id}><div class="run" style={`--size:${size};--widest:${s.widest}`}><h2 class:list={[s.text && !ends(s.title) && 'line']} set:html={head(s.title)} />{s.text && <Fragment>{' '}<p set:html={whole(s.text)} /></Fragment>}</div></section>

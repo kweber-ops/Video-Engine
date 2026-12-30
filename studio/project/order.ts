@@ -1,9 +1,10 @@
 // The order in which a film is made: plan with its facts, voice, stills, film, page. Nobody skips a step without saying so.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Format, Lang } from '../engine/types.ts';
+import type { Format, Lang, Script } from '../engine/types.ts';
 import { draftReady, goneFacts, langsOf, listed, missing, nameOf, pageReady, states, type Item } from './approve.ts';
-import { StudioError } from './paths.ts';
+import { readJson } from './json.ts';
+import { StudioError, STUDIO_DIR } from './paths.ts';
 import { problems } from './problems.ts';
 import type { Project } from './read.ts';
 
@@ -27,8 +28,14 @@ export async function need(p: Project, before: keyof typeof BEFORE, o: { ahead: 
 
 /** The line in a new brief.md that asks for it to be filled in. While it stands there, the texts of the film are only examples, and whoever approves them has approved nothing. */
 const EXAMPLE = '(Fill this in with the person';
-/** Nobody has said yet what this film is for. */
-export const isExample = (p: Project): boolean => (!p.script.lines.length && !p.script.texts.length) || p.brief.body.includes(EXAMPLE);
+let example: Set<string> | undefined;                                                // everything that the small film says with which a new one begins. Its note may stay: it says the same in every film
+/** The words of that small film that still stand in the plan. */
+export function exampleWords(p: Project): string[] {
+  if (!example) { const { lines, texts } = readJson<Script>(join(STUDIO_DIR, 'starter', 'script.json')); example = new Set([...lines, ...texts.filter(x => x.role !== 'note')].flatMap(x => Object.values(x.text))); }
+  return [...p.script.lines, ...p.script.texts].flatMap(x => Object.values(x.text).filter(t => example!.has(t)).slice(0, 1));
+}
+/** Nobody has said yet what this film is for, or what it says. */
+export const isExample = (p: Project): boolean => (!p.script.lines.length && !p.script.texts.length) || p.brief.body.includes(EXAMPLE) || exampleWords(p).length > 0;
 
 /** who: the assistant has to do something first, or the person can go on right now. While the film is still an example that is the assistant as well, because there is nothing to approve. watch: there is a finished film to watch. */
 export interface Next { step: Step; who: 'person' | 'assistant'; text: string; watch?: true }
@@ -44,7 +51,10 @@ export async function nextStep(p: Project, rows?: Item[]): Promise<Next> {
     }
   };
   const plan = missing(p, rows, ['plan']), gone = goneFacts(p, true), facts = missing(p, rows, ['fact'], { page: true }).filter(x => !gone.includes(x)), record = langsOf(p).some(l => voiceFaults(p, l).length) ? `then the assistant records the voice (${run('voice')}).` : 'then the assistant goes on.';
-  if (plan.length && isExample(p)) return { step: 'plan', who: 'assistant', text: 'Tell the assistant what the film is for, who sees it and where, then it writes the scenes, the lines and the facts, and you approve them with your PIN.' };
+  if (plan.length && isExample(p)) {
+    if (p.brief.body.includes(EXAMPLE)) return { step: 'plan', who: 'assistant', text: 'Tell the assistant what the film is for, who sees it and where, then it writes the scenes, the lines and the facts, and you approve them with your PIN.' };
+    const old = exampleWords(p), more = old.length > 1; return wait('plan', `: the assistant writes the plan with its scenes, lines and facts.${old.length ? ` "${old[0]!.replace(/\s+/g, ' ')}"${more ? ` and ${old.length - 1} more` : ''} from the example still stand${more ? '' : 's'} in it.` : ''} After that you approve it with your PIN.`);
+  }
   const claim = problems(p).find(x => x.code === 'fact-unknown'); if (claim) return wait('plan', `, this is for the assistant: ${claim.text}`);
   if (plan.length) {
     const old = rows.find(x => x.what === 'plan' && x.state === 'stale');

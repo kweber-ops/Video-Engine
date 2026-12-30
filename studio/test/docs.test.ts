@@ -8,7 +8,7 @@ import { ICONS } from '../engine/icons.ts';
 import { PRESETS } from '../engine/presets.ts';
 
 const root = resolve(import.meta.dirname, '../..'), at = (f: string) => join(root, f), read = (f: string) => readFileSync(at(f), 'utf8').replace(/\r\n/g, '\n');
-const DOCS = ['README.md', 'CAPABILITIES.md', 'STATUS.md', 'CHANGELOG.md'], skip = DOCS.some(f => existsSync(at(f))) ? false : 'this repository has no such documents';
+const DOCS = ['README.md', 'CAPABILITIES.md', 'STATUS.md', 'CHANGELOG.md'], skip = DOCS.some(f => f !== 'README.md' && existsSync(at(f))) ? false : 'this repository has no such documents';
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'], TOOLS = COMMANDS.filter(c => c.tool).length;
 /** A list that stands in the code and is not handed out: the text between two marks, and what is a name in it. */
 const listIn = (file: string, from: string, to: string, name: RegExp): string[] => { const s = read(file), a = s.indexOf(from); assert.ok(a >= 0, `${file} has no "${from}" any more`); return [...s.slice(a + from.length, s.indexOf(to, a + from.length)).matchAll(name)].map(m => m[1]!); };
@@ -26,7 +26,7 @@ describe('the documents of the repository', { skip }, () => {
       assert.deepEqual([...own[0]!.matchAll(/`([^`]+)`/g)].map(m => m[1]!).sort(), [...names].sort(), `CAPABILITIES.md and the code name different ${what}`);
     };
     same('movements', '- **Movements**', Object.keys(PRESETS)); same('places', '**Places it knows**', Object.keys(JSON.parse(read('studio/places.json')) as object));
-    same('ready-made scenes', '- **Ready-made scenes**', readdirSync(at('studio/patterns')).filter(f => f.endsWith('.js')).map(f => f.slice(0, -3)));
+    same('ready-made scenes', '- **Ready-made scenes**', readdirSync(at('studio/patterns')).filter(f => f.endsWith('.js') && f !== 'shared.js').map(f => f.slice(0, -3)));
     same('effects', '- Effects:', listIn('studio/project/problems.ts', 'const EFFECT_KINDS = [', ']', /'(\w+)'/g)); same('music', '- Music is built', listIn('studio/project/problems.ts', 'const LAYERS = [', ']', /'(\w+)'/g));
     same('sections of a page', '- Kinds of sections:', listIn('studio/site/page.ts', 'const KINDS = {', '\n};', /^ {2}(\w+):/gm));
     assert.deepEqual([...text.matchAll(/^\| (\d+) \| `(\w+)` \|/gm)].map(m => [Number(m[1]), m[2]]), FILM().map((id, i) => [i + 1, id]), 'the table of checks');

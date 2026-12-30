@@ -10,8 +10,8 @@ if (options.includes('--test-name-pattern')) { console.error('Give the start of 
 const files = globSync('studio/test/**/*.test.ts', { cwd: root }).filter(f => !names.length || names.some(n => basename(f).startsWith(n))).sort();
 if (!files.length) { console.error(`No test file for: ${names.join(', ')}`); process.exit(1); }                // Node itself would report success
 
-const limit = Number(process.env.STUDIO_TEST_LIMIT ?? 180_000), windows = process.platform === 'win32';   // ms in which some test has to report
-const p = spawn(process.execPath, ['--test', '--test-reporter=spec', `--test-timeout=${limit * 5}`, ...options, ...files], {      // Node counts a whole file as one test
+const limit = Number(process.env.STUDIO_TEST_LIMIT ?? 300_000), windows = process.platform === 'win32';   // ms in which some test has to report
+const p = spawn(process.execPath, ['--test', '--test-reporter=spec', `--test-timeout=${limit * 9}`, ...options, ...files], {     // Node counts a whole file as one test, and the largest one needs six minutes on a computer that has nothing else to do
   cwd: root, stdio: ['ignore', 'pipe', 'inherit'], detached: !windows,                                     // a group of its own, so that stop() reaches programs that a test has started
   env: { ...process.env, ...(process.stdout.isTTY ? { FORCE_COLOR: '1' } : {}) },
 });

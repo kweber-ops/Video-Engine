@@ -6,6 +6,7 @@ export const ICONS: Record<string, string> = {
   table: 'M4 4h16v16H4ZM4 9.3h16M4 14.7h16M10 4v16',
   search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM15.5 15.5 20 20',
   house: 'M3.5 11 12 4l8.5 7M5.5 9.5V20h13V9.5M10 20v-6h4v6',
+  building: 'M5 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17M15 9h3a1 1 0 0 1 1 1v11M3 21h18M8.5 7h.01M11.5 7h.01M8.5 11h.01M11.5 11h.01M8.5 15h.01M11.5 15h.01',
   server: 'M4 4h16v6.5H4ZM4 13.5h16V20H4ZM7.5 7.25h.01M7.5 16.75h.01M11 7.25h6M11 16.75h6',
   check: 'M4.5 12.5 10 18 19.5 7',
   cross: 'M6 6l12 12M18 6 6 18',

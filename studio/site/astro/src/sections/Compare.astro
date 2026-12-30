@@ -1,0 +1,13 @@
+---
+// Two pieces of the film side by side: how it is today, without colour, and how it is with the product.
+import type { Block } from '../../../data.ts';
+import { head, own, whole } from '../lib/utils.ts';
+import Piece from './Piece.astro';
+interface Props { compare: Block & { kind: 'compare' } }
+const { compare: c } = Astro.props, Title = c.title ? 'h3' : 'h2';
+---
+<section class:list={['compare own', c.air, c.dark && 'dark']} id={c.id} style={own(c)}>
+  {c.title && <h2 set:html={head(c.title)} />}
+  <div class="two">{[c.before, c.after].map(x => <figure><Piece large={x} /><figcaption><Title set:html={whole(x.title)} />{x.text && <p class="lead" set:html={whole(x.text)} />}</figcaption></figure>)}</div>
+  {c.note && <p class="note">{c.note}</p>}
+</section>

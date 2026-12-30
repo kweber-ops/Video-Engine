@@ -5,7 +5,7 @@ import '../styles/global.css';
 import Logo from '../sections/Logo.astro';
 
 interface Props { title: string; description?: string; inner?: boolean; dark?: boolean }
-const { title, description, inner = false, dark = false } = Astro.props, { says } = data;
+const { title, description, inner = false, dark = false } = Astro.props, { says, step } = data, menu = inner ? [] : data.nav;
 ---
 <!doctype html>
 <html lang={data.lang}>
@@ -20,20 +20,27 @@ const { title, description, inner = false, dark = false } = Astro.props, { says 
     <link rel="icon" href={data.icon} />
     {data.preload.map(href => <link rel="preload" as="font" type={`font/${href.split('.').at(-1)}`} href={href} crossorigin />)}
     <style is:inline set:html={data.css} />
-    <script is:inline>document.documentElement.classList.add('live');</script>
+    {/* A browser refuses the scripts of a page that is opened as a file, so there the page stays as it is without them. And in a window with room for less than 18 letters nothing waits for the film any more. */}
+    <script is:inline set:html={`if(location.protocol!='file:'){const e=document.documentElement;e.classList.add(Math.min(innerWidth,innerHeight)/parseFloat(getComputedStyle(e).fontSize)<18?'plain':'live'${step && !inner ? ",'acts'" : ''})}`} />
   </head>
   <body>
     <div class="page">
-      <a class="skip button" href="#inhalt">{says.skip}</a>
+      <a class="skip button" href="#Inhalt">{says.skip}</a>
       <header class:list={['top', dark && 'on-dark']}>
         <Logo dark={dark} href={inner ? '/' : data.home.to} label={inner ? says.back : data.home.label} />
-        {!inner && data.nav.length > 0 && <nav aria-label={says.menu}><ul>{data.nav.map(x => <li><a href={x.to}>{x.label}</a></li>)}</ul></nav>}
+        {menu.length > 0 && <nav aria-label={says.menu}>
+          <ul>{menu.map(x => <li><a href={x.to}>{x.label}</a></li>)}</ul>
+          <details><summary>{says.open}</summary><ul onclick="this.parentNode.open=false">{menu.map(x => <li><a href={x.to}>{x.label}</a></li>)}</ul></details>
+        </nav>}
       </header>
-      <main id="inhalt" tabindex="-1"><slot /></main>
+      {/* With a capital letter, so no section can have the same name. */}
+      <main id="Inhalt" tabindex="-1"><slot /></main>
       <footer class="foot">
         <p class="note">{data.name}</p>
         <ul>{data.legal.map(x => <li><a href={x.to}>{x.label}</a></li>)}{!inner && <li><a href="/lizenzen/">{says.licences}</a></li>}</ul>
       </footer>
     </div>
+    {/* On a phone the one step stays in reach while no other button for it is in sight. It has a strip of its own, so it lies on nothing. */}
+    {step && !inner && <p class="bar"><a class="button" href={step.to}>{step.label}</a></p>}
   </body>
 </html>

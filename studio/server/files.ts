@@ -20,7 +20,7 @@ export function sendFile(root: string, req: IncomingMessage, res: ServerResponse
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return true; }
   const file = locate(root, m[1]!, m[2]!);
   if (!file) { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found'); return true; }
-  if (/[\\/]scenes[\\/]s\d\d\.js$/i.test(file)) { sendScene(res, readFileSync(file, 'utf8')); return true; }
+  if (/[\\/]scenes[\\/](s\d\d|shared)\.js$/i.test(file)) { sendScene(res, readFileSync(file, 'utf8')); return true; }
   // An SVG can carry scripts. In a picture they do nothing, but opened on its own it would be a page of the studio.
   send(req, res, file, { 'content-security-policy': 'sandbox' });
   return true;

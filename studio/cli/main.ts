@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // The command line: npx studio <command>. Progress goes to stderr, the answer to stdout.
+import { calm } from './calm.ts';
+
 const [name = '', ...rest] = process.argv.slice(2);
+const say = calm(line => { process.stderr.write(`${line}\n`); }, process.stderr.isTTY);
 
 try {
   if (name === 'mcp' && !rest.some(w => /^(-h|--help)$/.test(w))) await import('../mcp/server.ts');        // first of all: there stdout belongs to the protocol
@@ -30,5 +33,3 @@ async function main(): Promise<void> {
   if (!result.ok) process.exitCode = 1;
   process.stdout.write(`${json ? JSON.stringify(result) : result.text}\n`);
 }
-
-function say(line: string): void { process.stderr.write(`${line}\n`); }

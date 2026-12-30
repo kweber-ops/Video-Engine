@@ -5,9 +5,10 @@ import type { Lang } from '../engine/types.ts';
 import { brandFile, houseBrand, leftOver, readBrand } from '../project/brand.ts';
 import { filmDir, listFilms, STUDIO_DIR, StudioError } from '../project/paths.ts';
 import { parseBrief, readProject, VOICES, type Project } from '../project/read.ts';
-import { isHere, setupFor, VOICE_LIST } from '../voice/voices.ts';
-import { pythonState, starts } from './setup.ts';
-import { findTool, run, tool } from './tools.ts';
+import { listen } from '../voice/listen.ts';
+import { EAR, isHere, setupFor, VOICE_LIST } from '../voice/voices.ts';
+import { mb, pythonState, starts } from './setup.ts';
+import { findTool, run, tool, voiceDir } from './tools.ts';
 
 /** `fix`: the one command or step that helps, there whenever the state is not 'ok'. `needed`: without it the studio cannot make a film. */
 export interface Part { id: string; name: string; state: 'ok' | 'missing' | 'old'; detail: string; fix?: string; needed: boolean }
@@ -22,6 +23,7 @@ export async function doctor(root: string): Promise<Part[]> {
     part('ffmpeg', 'ffmpeg for film and sound', ffmpeg),
     part('python', 'Python for voice and sound', python),
     ...[...voicesOf(films)].map(([lang, names]) => part(`voice-${lang}`, `Voice for "${lang}"`, () => [...names].map(name => voice(lang, name)).join(', '), setupFor(lang))),
+    part('ear', 'Ear that listens to the voice', ear, 'npx studio setup --ears', false),
     part('brand', 'Brand kit', () => [...new Set([...brands].map(id => readBrand(root, id).name))].join(', '), `Correct ${[...brands].map(id => brandFile(root, id)).join(' or ')}`),
     ...(leftOver(root).length ? [part('sample', 'Texts of the brand', () => { throw old(`Still those of the sample brand: ${leftOver(root).join(', ')}.`); }, 'Write your own into brand/brand.json. They stand on buttons, in links and on the page', false)] : []),
   ]);
@@ -100,4 +102,10 @@ function voice(lang: Lang, name: string): string {
   if (!v) throw new StudioError('missing', `The studio has no voice "${name}" for "${lang}".`, `Change or delete the line voice-${lang} in the brief.md of the film`);
   if (!isHere(v)) throw new StudioError('missing', `${name} is not installed.`);
   return `${name} (${v.licence})`;
+}
+/** Nobody has to have it. So something is wrong only if it is there and does not work. */
+async function ear(): Promise<string> {
+  if (!EAR.files.some(f => existsSync(join(voiceDir(), f.name)))) return `optional, not installed. It names spoken words that are hard to understand, and keeps the clearest of several recordings of them: npx studio setup --ears (${mb(EAR.files)})`;
+  await listen('de', []).catch((e: Error) => { throw old(`It does not start: ${e.message.split('\n').at(-1)} Until it is repaired the voice is recorded as without it.`); });
+  return `${EAR.licence}, ${mb(EAR.files)}`;
 }

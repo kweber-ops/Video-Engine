@@ -303,11 +303,11 @@ describe('pictures: photos of the product', { concurrency: 3 }, () => {
     change<{ assets: (Asset & { note?: string })[] }>(join(r.dir, 'assets', 'assets.json'), a => { a.assets.push({ id: 'panel', file: 'old.webp', frames: 3, w: 1, h: 1, source: 'before', note: 'bleibt' }); });
     const [a] = await shoot(film(r)), p = photo('panel'), today = new Date().toLocaleDateString('sv');
     assert.deepEqual([p.w, p.h], [600, 400]); assert.equal(hex(p.at(300, 200)), ACCENT, 'the fading in is finished');
-    assert.deepEqual(a, { id: 'panel', file: 'panel.png', w: 600, h: 400, source: `shop/index.html?view=1, ${today}`, product: true, note: 'bleibt', words: [] });
-    const { version, assets } = JSON.parse(readFileSync(join(r.dir, 'assets', 'assets.json'), 'utf8')) as { version: number; assets: Asset[] }; assert.equal(version, 1); assert.deepEqual(assets, [{ id: 'screen', file: 'screen.png', w: 900, h: 560, source: 'made by studio/test/helpers.ts', product: true }, { ...a, words: undefined }].map(x => JSON.parse(JSON.stringify(x)) as Asset));
+    assert.deepEqual(a, { id: 'panel', file: 'panel.png', w: 600, h: 400, source: `shop/index.html?view=1, ${today}`, product: true, note: 'bleibt', words: [], boxes: [[0, 0, 600, 400, 0]] });
+    const { version, assets } = JSON.parse(readFileSync(join(r.dir, 'assets', 'assets.json'), 'utf8')) as { version: number; assets: Asset[] }; assert.equal(version, 1); assert.deepEqual(assets, [{ id: 'screen', file: 'screen.png', w: 900, h: 560, source: 'made by studio/test/helpers.ts', product: true, fact: 'none' }, { ...a, words: undefined, boxes: undefined }].map(x => JSON.parse(JSON.stringify(x)) as Asset));
     assert.deepEqual(problems(film(r)), []);
     list([{ id: 'panel', clip: [40, 60, 30, 20], scale: 3, steps: [{ type: 'Größe 42', into: '#name' }, { press: 'Tab' }, { wait: 'text=Größe 42' }, { click: 'button' }, { wait: .1 }] }]);
-    const [b] = await shoot(film(r), ['panel']); assert.deepEqual([b!.w, b!.h, b!.product], [90, 60, true], 'product stays'); assert.equal(hex(photo('panel').at(45, 30)), ACCENT);
+    const [b] = await shoot(film(r), ['panel']); assert.deepEqual([b!.w, b!.h, 'product' in b!, (b as { note?: string }).note], [90, 60, false, 'bleibt'], 'the list says nothing about the product any more, and a note is not its business'); assert.equal(hex(photo('panel').at(45, 30)), ACCENT);
   });
 
   it('a photo ends exactly at the edge of the element', async t => {
@@ -403,7 +403,7 @@ describe('pictures: photos of the product', { concurrency: 3 }, () => {
     const dir = join(r.root, 'shop', 'app'); mkdirSync(join(dir, 'src'), { recursive: true }); mkdirSync(join(dir, 'dist')); mkdirSync(join(r.root, 'public'), { recursive: true });
     writeFileSync(join(dir, 'dist', 'keep.txt'), 'x'); writeFileSync(join(r.root, 'public', 'other.txt'), 'x');
     writeFileSync(join(dir, 'index.html'), '<!doctype html><title>App</title><body style="margin:0"><div id="root" style="height:50px"></div><script type="module" src="./dist/app.js"></script></body>');
-    writeFileSync(join(dir, 'src', 'main.ts'), "import { color } from './color';\nconst later = async (): Promise<string> => (await import('./later')).size;\nconst el = document.getElementById('root') as HTMLElement;\nel.style.background = process.env.NODE_ENV === 'production' && location.pathname === '/' && location.search === '?view=1' ? color : 'red';\nvoid later().then(s => { el.style.width = s; });\n");
+    writeFileSync(join(dir, 'src', 'main.ts'), "'use strict';\nimport { color } from './color';\nconst later = async (): Promise<string> => (await import('./later')).size;\nconst el = document.getElementById('root') as HTMLElement;\nel.style.background = process.env.NODE_ENV === 'production' && location.pathname === '/' && location.search === '?view=1' ? color : 'red';\nvoid later().then(s => { el.style.width = s; });\n");
     writeFileSync(join(dir, 'src', 'color.ts'), "export const color: string = '#1450e5';\n"); writeFileSync(join(dir, 'src', 'later.ts'), "export const size = '70px';\n");
     list([{ id: 'app', url: 'shop/app/index.html', size: [100, 50] }]);
     await assert.rejects(shoot(film(r)), says('shot-file', /"app"/, /shop\/app\/dist\/app\.js/, /"build"/));
@@ -413,11 +413,17 @@ describe('pictures: photos of the product', { concurrency: 3 }, () => {
     for (const build of [{ entry: 'shop/app/src/main.ts', out: 'shop/app/src/main.ts' }, { entry: 'shop/app/src/main.ts', out: '../app.js' }, { entry: 'shop/nix.ts', out: 'shop/app/dist/app.js' }, { entry: 'shop/app/src/main.ts', out: 'shop/app/dist' }]) {
       list([{ id: 'app', url: 'shop/app' }], { build }); await assert.rejects(shoot(film(r)), says('bad-shots', /build/));
     }
-    // It overwrites what is there. So it has one kind of place, where nobody writes by hand.
+    // It replaces only built files: what lies in a folder called dist, and what says in its first line that the studio has made it.
+    const built = readFileSync(join(dir, 'dist', 'app.js'), 'utf8'), hand = join(dir, 'hand.js'); assert.match(built, /^\/\/ Made by the video studio/);
+    writeFileSync(join(dir, 'src', 'color.ts'), "export const color: string = '#1450e5';\n"); writeFileSync(hand, '// My own work\n'); const to = (out: string) => list([{ id: 'app', url: 'shop/app?view=1', size: [100, 50] }], { build: { entry: 'shop/app/src/main.ts', out } });
+    to('shop/app/new.js'); await shoot(film(r)); await shoot(film(r)); assert.equal(readFileSync(join(dir, 'new.js'), 'utf8'), built, 'a new name is taken, and its file is replaced the next time');
+    to('shop/app/hand.js'); await assert.rejects(shoot(film(r)), says('bad-shots', /"build"/, /would replace shop\/app\/hand\.js, and that file does not say that the studio has made it/, /[Dd]elete it yourself/, /another name/)); assert.equal(readFileSync(hand, 'utf8'), '// My own work\n');
+    writeFileSync(join(dir, 'dist', 'app.js'), '// from an older studio, or from npm run build\n'); to('shop/app/dist/app.js'); await shoot(film(r)); assert.equal(readFileSync(join(dir, 'dist', 'app.js'), 'utf8'), built, 'what lies in dist is built, so it can be built again');
+    writeFileSync(join(dir, 'src', 'run.ts'), "#!/usr/bin/env node\nimport './main';\n"); list([{ id: 'app', url: 'shop/app' }], { build: { entry: 'shop/app/src/run.ts', out: 'shop/app/run.js' } }); await shoot(film(r)); await shoot(film(r)); assert.match(readFileSync(join(dir, 'run.js'), 'utf8'), /^#!.*\n\/\/ Made by the video studio/, 'only this line has to stand before it');
     const other = join(await mkdtemp(join(tmpdir(), 'studio-other-')), 'dist'); mkdirSync(other); t.after(() => rm(dirname(other), { recursive: true, force: true })); for (const x of ['studio/dist', 'node_modules/vite/dist']) mkdirSync(join(r.root, x), { recursive: true });
     const links: [string, string][] = [[join(r.root, 'studio'), join(r.root, 'shop', 'tool')], [join(r.root, 'node_modules', 'vite'), join(r.root, 'shop', 'lib')], [dirname(other), join(r.root, 'shop', 'away')]]; let linked = true; try { for (const [to, from] of links) symlinkSync(to, from); } catch { linked = false; /* Windows allows links only to administrators */ }
-    for (const out of ['shop/app/app.js', 'shop/app/dist.js', 'shop/app/distant/app.js', 'studio/engine/kit.js', 'studio/dist/app.js', 'Studio/dist/app.js', 'node_modules/vite/dist/app.js', 'shop/node_modules/x/dist/app.js', ...(linked ? ['shop/tool/dist/app.js', 'shop/lib/dist/new/app.js', 'shop/away/dist/app.js'] : [])]) {
-      list([{ id: 'app', url: 'shop/app' }], { build: { entry: 'shop/app/src/main.ts', out } }); await assert.rejects(shoot(film(r)), says('bad-shots', /"build"/, /folder called dist/, new RegExp(out.replaceAll('.', '\\.'))), out);
+    for (const out of ['studio/engine/kit.js', 'studio/dist/app.js', 'Studio/dist/app.js', 'node_modules/vite/dist/app.js', 'shop/node_modules/x/dist/app.js', ...(linked ? ['shop/tool/dist/app.js', 'shop/lib/dist/new/app.js', 'shop/away/dist/app.js'] : [])]) {
+      list([{ id: 'app', url: 'shop/app' }], { build: { entry: 'shop/app/src/main.ts', out } }); await assert.rejects(shoot(film(r)), says('bad-shots', /"build"/, /not in studio or node_modules/, new RegExp(out.replaceAll('.', '\\.'))), out);
     }
     assert.deepEqual([readdirSync(other), readdirSync(join(r.root, 'studio', 'dist')), readdirSync(join(r.root, 'node_modules', 'vite', 'dist'))], [[], [], []]);
   });
@@ -461,7 +467,7 @@ describe('pictures: photos of the product', { concurrency: 3 }, () => {
     list([{ ...one, id: 'card', select: '#card', fact: 'F1' }, { ...one, id: 'all', fact: ['F1', 'F2'] }, { ...one, id: 'top', clip: [0, 0, 400, 60] }]); const made = await shoot(film(r));
     assert.deepEqual(made.map(a => texts(a)), [card, ['Daneben', ...card, 'Im Rahmen'], ['Daneben']]); assert.deepEqual(made.map(a => a.fact), ['F1', ['F1', 'F2'], undefined]);
     assert.deepEqual(film(r).assets.find(a => a.id === 'card')!.words, made[0]!.words); assert.deepEqual(problems(film(r)), []); assert.ok(!readFileSync(join(r.dir, 'assets', 'assets.json'), 'utf8').includes('Halle'), 'the list stays short, words have a file of their own');
-    page('words.html', `<div id="card" style="width:90px;height:50px;background:#1450e5"></div>`); list([{ ...one, id: 'card', select: '#card' }]); const [none] = await shoot(film(r)); assert.deepEqual(none!.words, [], 'nothing stands there any more'); assert.equal(none!.fact, 'F1', 'the fact stays');
+    page('words.html', `<div id="card" style="width:90px;height:50px;background:#1450e5"></div>`); list([{ ...one, id: 'card', select: '#card' }]); const [none] = await shoot(film(r)); assert.deepEqual(none!.words, [], 'nothing stands there any more'); assert.ok(!('fact' in none!), 'what shots.json does not say any more counts no more');
     assert.deepEqual(texts(film(r).assets.find(a => a.id === 'top')!), ['Daneben'], 'the other photos keep theirs');
     page('words.html', `<p>Neu</p><p>Neu</p><p>${'Ein sehr langer Satz '.repeat(20)}</p>${Array.from({ length: 200 }, (_, i) => `<b style="display:block">Zeile ${i}</b>`).join('')}`); list([{ ...one, id: 'long', select: 'body' }]); const [long] = await shoot(film(r));
     assert.equal(long!.words!.length, 203); assert.match(wordsOf(long!, 3), /^"Neu", "Ein sehr langer .{20,50} …", "Zeile 0" and 199 more$/);
@@ -485,6 +491,47 @@ describe('pictures: photos of the product', { concurrency: 3 }, () => {
     near(at('spots', 'Handbücher'), blue('spots', [0, 240, 1000, 310]), 2, 'in an element'); near(at('clip', 'Handbücher'), blue('clip'), 2, 'in a part of the window'); near(at('frame', 'Rahmen'), blue('frame'), 2, 'in an embedded page');
     assert.deepEqual(texts(made[0]!), ['Vor Handbücher danach', 'Zwei langsame Zeilen', 'Abgeschnitten']); const cut = at('spots', 'Abgeschnitten'); assert.equal(cut[2]! - cut[0]!, 120, 'only what is left of it');
     for (const id of names) { const [l, t, r, b] = at(id, 'Halle'), [x, y, u, v] = blue(id, id === 'area' ? [l! - 20, t! - 10, r! + 20, b! + 10] : undefined); assert.ok(Math.abs(l! - x!) <= 12 && Math.abs(r! - u!) <= 12 && t! <= y! && b! >= v! && b! - t! < (v! - y!) * 2.2, `${id}: ${[l, t, r, b]} is not around ${[x, y, u, v]}`); }
+  });
+
+  it('photographs a whole part of the page, found by the words in it', async t => {
+    const { r, page, list, photo } = await shop(t), one = { url: 'shop/parts.html', size: [900, 700] as [number, number], scale: 2 };
+    page('parts.html', `<style>* { font-family: Arial, sans-serif } body { background: #f0f3f8 } #card { position: absolute; left: 50px; top: 40px; width: 600px; height: 300px; padding: 20px; background: #fff; border-radius: 18px }
+#field { width: 500px; height: 60px; padding: 10px; border: 2px solid #1450e5; border-radius: 12px; display: flex } input { flex: 1; border: 0; background: none } button { width: 120px; height: 36px; border: 0; border-radius: 8px; background: #1450e5; color: #fff }</style>
+<h1>Suche</h1><div id="card"><div><p>Was möchten Sie wissen?</p></div><div id="field"><input value="Halle 3" placeholder="Frage stellen"><button>Fragen</button></div></div>`);
+    list([{ ...one, id: 'button', around: 'Fragen' }, { ...one, id: 'field', around: ['Halle 3', 'Fragen'] }, { ...one, id: 'card', around: ['Was möchten  Sie wissen?', 'Fragen'] }, { ...one, id: 'text', around: 'Was möchten' }]);
+    const made = await shoot(film(r)); assert.deepEqual(made.map(a => [a.id, a.w, a.h, a.round]), [['button', 240, 72, 16], ['field', 1000, 120, 24], ['card', 1200, 600, 36], ['text', 1200, 600, 36]], 'the smallest box that one can see and that holds all the words, with its corners');
+    assert.equal(hex(photo('button').at(20, 36)), ACCENT); assert.deepEqual(problems(film(r)), []);
+    for (const [around, lost] of [['Warenkorb', /no "Warenkorb"/], [['Fragen', 'Warenkorb'], /no "Warenkorb" that one can see, or not together/]] as const) { list([{ ...one, id: 'button', around: around as string }]); await assert.rejects(shoot(film(r), [], SOON), says('shot-selector', /button/, lost)); }
+    page('loose.html', '<body style="margin:0"><p style="position:absolute;top:40px">Links</p><p style="position:absolute;top:90px">Rechts</p>'); list([{ ...one, url: 'shop/loose.html', id: 'button', around: ['Links', 'Rechts'] }]);
+    await assert.rejects(shoot(film(r), [], SOON), says('shot-selector', /the smallest box around "Links" and "Rechts" has no size of its own on the page/, /Take fewer words, or "clip"/));          // only the page itself holds both, and it has no height
+    for (const [shot, ...parts] of [[{ around: [] }, /"around"/, /list of words/], [{ around: 'x', select: 'p' }, /"around" cannot be used together/], [{ around: 'x', width: 9 }, /"width"/, /40 to 4000/], [{ width: 300 }, /"width" belongs to/, /change "size"/]] as [Partial<Shot>, ...RegExp[]][]) { list([{ ...one, id: 'button', ...shot }]); await assert.rejects(shoot(film(r)), says('bad-shots', ...parts)); }
+  });
+
+  it('photographs a part as narrow as on a phone, and says what does not fit there', async t => {
+    const { r, page, list } = await shop(t), one = { url: 'shop/narrow.html', size: [1200, 700] as [number, number], scale: 2 };
+    page('narrow.html', `<style>* { font: 20px/30px Arial, sans-serif } p { margin: 0 } .c { width: 900px; min-width: 700px; padding: 0 20px; background: #dfe7f5 } .row { display: flex; gap: 20px; white-space: nowrap } .row b { flex: none } input { width: 100%; border: 0 }</style>
+<div class="c"><p>Die Kündigung muss schriftlich erfolgen, mit drei Monaten Frist zum Quartal.</p></div><div class="c row" style="background:#fff3c4"><b>Wartungsvertrag Halle 3</b><button>Öffnen</button></div><div class="c" style="background:#ffe0e0"><input value="Welche Frist hat der Vertrag für Halle 3?"></div>`);
+    list([{ ...one, id: 'text', around: 'Die Kündigung', width: 300 }, { ...one, id: 'whole', around: 'Die Kündigung' }]); const [text, whole] = await shoot(film(r));
+    assert.deepEqual([text!.w, whole!.w, whole!.h], [600, 1800, 60]); assert.equal(text!.h, 3 * 60, 'its text runs over three lines'); assert.deepEqual(texts(text!), texts(whole!));
+    const was = readFileSync(join(r.dir, 'assets', 'assets.json'), 'utf8');
+    for (const [around, what] of [[['Wartungsvertrag', 'Öffnen'], 'Wartungsvertrag Halle 3'], ['Welche Frist', 'Welche Frist hat der Vertrag für Halle 3?']] as const) {
+      list([{ ...one, id: 'text', around: around as string, width: 200 }]); let from = 0;
+      await assert.rejects(shoot(film(r)), (e: StudioError) => { assert.equal(e.code, 'shot-narrow', e.message); assert.ok(e.message.includes(`at a width of 200 "${what}" does not fit any more. From `), e.message); from = +/From (\d+) on everything fits/.exec(e.message)![1]!; return true; });
+      list([{ ...one, id: 'text', around: around as string, width: from - 10 }]); await assert.rejects(shoot(film(r)), says('shot-narrow')); assert.equal(readFileSync(join(r.dir, 'assets', 'assets.json'), 'utf8'), was, 'nothing has changed');
+      list([{ ...one, id: 'text', around: around as string, width: from }]); const [fits] = await shoot(film(r)); assert.equal(fits!.w, from * 2, 'and from there on it does fit'); writeFileSync(join(r.dir, 'assets', 'assets.json'), was);
+    }
+  });
+
+  it('measures the outlines of the buttons, fields and pictures in a photo', async t => {
+    const { r, page, list } = await shop(t);
+    page('boxes.html', `<style>body { background: #f0f3f8 } div, button, input { position: absolute; border: 0; padding: 0 }</style><div id="card" style="left:30.4px;top:20px;width:400px;height:200px;background:#fff;border-radius:20px"><div style="left:0;top:0;width:300px;height:100px">Kein Kasten</div>
+<div style="left:20px;top:100px;width:360px;height:60px;border:1px solid #1450e5;border-radius:12px"><svg style="position:absolute;left:10px;top:19px" width="20" height="20"><rect width="9" height="9"/></svg><button style="left:259px;top:9px;width:90px;height:40px;border-radius:99px;background:#1450e5;color:#fff">Fragen</button></div>
+<div style="left:20px;top:10px;width:50px;height:20px;background:#fff">Wie der Grund</div><div style="left:200px;top:10px;width:50px;height:20px;background:#ddd;visibility:hidden">Weg</div><i style="background:#ffe27a">Markiert</i></div>`);
+    const one = { url: 'shop/boxes.html', size: [500, 300] as [number, number], scale: 2 }; list([{ ...one, id: 'card', select: '#card' }, { ...one, id: 'part', clip: [40, 110, 200, 100] }]);
+    const [card, part] = await shoot(film(r)), field = [40, 200, 720, 120, 24], icon = [62, 240, 40, 40, 0], button = [560, 220, 180, 80, 40];
+    assert.deepEqual(card!.boxes, [[0, 0, 800, 400, 40], field, icon, button], 'what one sees as a thing of its own: not what has no ground or edge, is hidden, or is only a marked word');
+    assert.deepEqual(part!.boxes!.map(b => b.slice(1)), [[-180, 800, 400, 40], [20, 720, 120, 24], [60, 40, 40, 0]], 'also what the photo cuts off, but not what lies outside of it');
+    assert.deepEqual(film(r).assets.find(a => a.id === 'card')!.boxes, card!.boxes); assert.ok(!readFileSync(join(r.dir, 'assets', 'assets.json'), 'utf8').includes('"boxes"'));
   });
 
   it('measures the colour of the letters, and that of the ground behind them', async t => {

@@ -1,16 +1,17 @@
 ---
-// The finished film. The button is a link to the file: nothing is loaded before somebody clicks, and it works without scripts.
+// The finished film. The sign on its picture is a link to the file: nothing is loaded before somebody clicks, and it works without scripts. What happens then is in film/player.ts.
 import data from 'studio:page';
 import type { Block } from '../../../data.ts';
+import { head, own, whole } from '../lib/utils.ts';
 interface Props { film: Block & { kind: 'film' } }
-const { film } = Astro.props, { wide, tall } = film.video, { says } = data, shape = (v: { w: number; h: number }) => `${v.w} / ${v.h}`;
+const { film } = Astro.props, { wide, tall } = film.video, { says, step } = data, size = (['wide', 'tall'] as const).map(w => { const v = film.video[w]; return `--${w}-shape:${v.w} / ${v.h};--${w}-around:${v.poster.h / v.h};--${w}-sx:${v.sign[0]};--${w}-sy:${v.sign[1]}${v.soft.map(side => `;--${w}-${side}:var(--ground)`).join('')}`; }).join(';');
 ---
-<section class:list={['section', film.dark && 'dark']} id={film.id}>
-  <h2>{film.title}</h2>
-  {film.text && <p class="lead mt-4 max-w-[38rem]">{film.text}</p>}
-  <div class="film" style={`--wide-shape:${shape(wide)};--tall-shape:${shape(tall)}`}>
-    <a class="button" href={wide.file} data-wide={wide.file} data-tall={tall.file} data-widewords={wide.subtitles} data-tallwords={tall.subtitles} data-label={says.subtitles}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z" /></svg>{says.play}</a>
-    <picture class="screen"><source media="(orientation: portrait)" srcset={tall.poster.set} sizes="100vw" /><img src={wide.poster.src} srcset={wide.poster.set} sizes="90vw" width={wide.poster.w} height={wide.poster.h} alt={film.describe} loading="lazy" decoding="async" /></picture>
+<section class:list={['section cinema own', film.air, film.dark && 'dark']} id={film.id} style={own(film)}>
+  <h2 set:html={head(film.title)} />
+  {film.text && <p class="lead" set:html={whole(film.text)} />}
+  <div class="film" style={size}>
+    <picture><source media="(orientation: portrait)" srcset={tall.poster.set} sizes="133vw" width={tall.poster.w} height={tall.poster.h} /><img src={wide.poster.src} srcset={wide.poster.set} sizes="133vw" width={wide.poster.w} height={wide.poster.h} alt={film.describe} loading="lazy" decoding="async" /></picture>
+    <a href={wide.file} aria-label={says.play} data-wide={wide.file} data-tall={tall.file} data-widewords={wide.subtitles} data-tallwords={tall.subtitles} data-label={says.subtitles}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.8v12.4L14.2 8z" /></svg></a>
   </div>
-  <p class="note mt-4">{says.length}</p>
+  <div class="under">{film.note && <p class="note">{film.note}</p>}{step && <a class="button" href={step.to}>{step.label}</a>}<div class="said" hidden></div></div>
 </section>

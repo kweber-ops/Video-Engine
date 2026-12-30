@@ -605,6 +605,16 @@ describe('order', () => {
     writeFileSync(file('brief.md'), brief); assert.match((await nextStep(p())).text, /^Read the plan/);
   });
 
+  // The brief is filled in, and the example still speaks. Nobody approves that, and nobody is sent back to the brief.
+  it('nor its words, when only the brief is written', async () => {
+    const person = async () => (await nextStep(p())).text, words = (...list: string[]) => change<Script>(file('script.json'), s => { list.forEach((x, i) => { s.texts[i]!.text = { de: x, en: x }; }); });
+    words('Ein Klick.'); assert.equal(await person(), 'You have nothing to do right now: the assistant writes the plan with its scenes, lines and facts. "Ein Klick." from the example still stands in it. After that you approve it with your PIN.');
+    words('Ein Klick.', 'Erledigt.'); const line = await nextLine({ root: r.root, who: 'copilot', say() {} }, p()); assert.match(line, /^Next: Write the real plan with op: .* "Ein Klick\." and 1 more from the example still stand in it\. After that the person approves the plan with the PIN\.$/); assert.doesNotMatch(line, /brief\.md|go on without them/);
+    await assert.rejects(need(p(), 'voice', { ahead: false }), (e: StudioError) => { assert.match(e.fix ?? '', /the assistant writes the plan/); return true; });
+    // The note about the voice is the same in every film, so nobody has to find other words for it.
+    words('Eigener Text.', 'Stimme mit KI erzeugt'); change<Script>(file('script.json'), s => { s.texts[1]!.role = 'note'; }); assert.match(await person(), /^Read the plan and its facts/);
+  });
+
   // Whoever has asked an assistant to go on without them finds everything that can be made, and learns at the end what waits for them.
   it('an assistant that works ahead learns the next command as well', async () => {
     onlyTall(); const next = async (who: 'you' | 'copilot' = 'copilot') => (await nextLine({ root: r.root, who, say() {} }, p())).split('\n');
@@ -612,10 +622,13 @@ describe('order', () => {
     assert.equal((await next('you')).length, 1, 'the person is there and needs no such line');
     const timing = readFile(file('timing.en.json')); rmSync(file('timing.en.json')); assert.equal(await ahead(), 'npx studio voice mini --lang en --ahead'); writeFileSync(file('timing.en.json'), timing);
     rmSync(file('stills', 's02.tall.png')); assert.equal(await ahead(), 'npx studio stills mini --ahead'); still('s02.tall');
+    // Nobody has heard the film yet, and an assistant cannot. So it measures the sound once, in each language.
+    const heard = (lang: string) => { mkdirSync(file('out', 'look'), { recursive: true }); writeFileSync(file('out', 'look', `sound-${lang}.jpg`), 'x'); };
+    assert.equal(await ahead(), 'npx studio sound mini measures what you cannot hear, then npx studio export mini --ahead'); heard('de');
     assert.equal(await ahead(), 'npx studio export mini --ahead'); const open = (l: Check[]) => l.map((c): Check => (c.id === 'still' ? { ...c, state: 'open', found: '0 of 2 approved' } : c));
     await draft('de.tall', l => open(l).map(c => (c.id === 'pace' ? { ...c, state: 'bad', found: 'longest wait 2.0 s', items: [{ text: 'nothing new for 2.0 s.', fix: 'Move it.' }] } : c)));
     assert.match(await ahead(), /^The draft of the film \(tall, de\) has a check that is not green\. "Check pace".*nothing new for 2\.0 s\. npx studio check mini --format tall --lang de$/);
-    await draft('de.tall', open); assert.equal(await ahead(), 'npx studio export mini --lang en --ahead'); await draft('en.tall', open);
+    await draft('de.tall', open); assert.equal(await ahead(), 'npx studio sound mini --lang en measures what you cannot hear, then npx studio export mini --lang en --ahead'); heard('en'); assert.equal(await ahead(), 'npx studio export mini --lang en --ahead'); await draft('en.tall', open);
     const eyes = (item: string) => addEvent(r.root, 'mini', { who: 'copilot', role: 'review', do: `review answer ${item}`, to: { round: 1, verdict: '', faults: [] }, text: 'Reviewer' });
     assert.match(await ahead(), /fresh eyes.*npx studio review mini --format tall$/); await eyes('de.tall'); assert.match(await ahead(), /npx studio review mini --format tall --lang en$/); await eyes('en.tall');
     const all = (first: string) => `everything that can be made before that is there. They still have to decide about ${first}2 stills, the film (tall, de) and the film (tall, en).`; assert.equal(await ahead(), all('the plan with its facts, '));
@@ -641,11 +654,29 @@ describe('order', () => {
     cpSync(join(first.dir, 'brief.md'), file('brief.md')); ready(); await draft('de.tall'); await draft('de.wide'); assert.match(await next(), /^Next: .*npx studio review mini --format wide/);
   });
 
+  // The pictures for the reviewer lie there. To make them again helps nobody.
+  it('says that only the answer is missing as soon as the reviewer has something to look at', async () => {
+    ready(); onlyTall(); await draft();
+    const next = () => nextLine({ root: r.root, who: 'copilot', say() {} }, p()), folder = async (round: number) => {
+      mkdirSync(file('out', 'review', `tall-de-${round}`), { recursive: true }); writeFileSync(file('out', 'review', `tall-de-${round}`, 'task.md'), 'x');
+      await addEvent(r.root, 'mini', { who: 'copilot', role: 'review', do: 'review de.tall', to: { round, made: await sourcePrint(p(), 'de', 'tall') }, text: 'Pictures' });
+    };
+    assert.match(await next(), /^Next: Before the person watches the film/); await folder(1);
+    const line = await next(); assert.match(line, /^Next: Only the answer of the reviewer is missing \(tall, de\): start the agent "reviewer" with "Read .*\/out\/review\/tall-de-1\/task\.md and do what it says\." and nothing else, .*npx studio review mini --format tall --answer\)\.$/m); assert.doesNotMatch(line, /\\/);
+    // Somebody who works alone, with nobody there who could look at it, still gets to the page.
+    await draft('en.tall'); await addEvent(r.root, 'mini', { who: 'copilot', role: 'review', do: 'review answer en.tall', to: { round: 1, verdict: '', faults: [] }, text: 'Reviewer' });
+    writeFileSync(file('approved.json'), '{"version":1,"approvals":[]}'); content('Neu'); assert.match(await next(), /^If the person has asked you to go on without them: Only the answer of the reviewer is missing .* If nobody can look at it now, go on: npx studio site mini build --ahead$/m); rmSync(file('page.json')); ready();
+    const say = file('scenes', 's01.js'), code = readFile(say); writeFileSync(say, `${code}\n// other\n`); await draft(); assert.match(await next(), /^Next: Before the person watches the film/, 'the pictures show another film by now'); writeFileSync(say, code); await draft();
+    await addEvent(r.root, 'mini', { who: 'copilot', role: 'review', do: 'review answer de.tall', to: { round: 1, verdict: '', faults: [{ weight: 'must', sure: 'sure' }] }, text: 'Reviewer' }); assert.match(await next(), /^Next: Repair what the reviewer called/);
+    change<{ at: string }>(file('out', 'mini-tall-de-draft.json'), d => { d.at = new Date(Date.now() + 60_000).toISOString(); }); assert.match(await next(), /^Next: The second and last round/); await folder(2); assert.match(await next(), /^Next: Only the answer of the reviewer is missing .*tall-de-2\/task\.md/);
+  });
+
   it('leads from the plan to the page', async () => {
     const next = async (step: Step, ...parts: RegExp[]) => { const n = await nextStep(p()); assert.equal(n.step, step, n.text); assert.equal(n.who, /^(You have nothing|Tell the assistant)/.test(n.text) ? 'assistant' : 'person', n.text); for (const x of parts) assert.match(n.text, x); };
     const plan = readFile(file('script.json')); onlyTall();
-    change<Script>(file('script.json'), s => { s.lines = []; s.texts = []; s.cues = []; }); await next('plan', /^Tell the assistant what the film is for/);          // a new empty film has one scene
-    change<Script>(file('script.json'), s => { s.scenes = []; }); await next('plan', /^Tell the assistant what the film is for/);
+    const empty = /^You have nothing to do right now: the assistant writes the plan with its scenes, lines and facts\. After that you approve it with your PIN\.$/;
+    change<Script>(file('script.json'), s => { s.lines = []; s.texts = []; s.cues = []; }); await next('plan', empty);          // its brief says already what it is for
+    change<Script>(file('script.json'), s => { s.scenes = []; }); await next('plan', empty);
     writeFileSync(file('script.json'), plan); await next('plan', /Read the plan/, /PIN, then the assistant goes on\.$/);                     // somebody has worked ahead: the voice is there
     const voice = readFile(file('timing.de.json')); rmSync(file('timing.de.json')); await next('plan', /Read the plan/, /PIN, then the assistant records the voice \(npx studio voice mini\)\.$/); writeFileSync(file('timing.de.json'), voice);
     ready(); writeFileSync(file('facts.md'), readFile(file('facts.md')).replace('per Frage', 'sofort')); await next('plan', /F2/, /PIN/);

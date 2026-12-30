@@ -20,7 +20,7 @@ interface Shape { type?: string; description?: string; enum?: string[]; items?: 
 /** Options that only the command line has. An assistant hands its changes over as a list. */
 export const TYPED: Record<string, Field[]> = {
   op: [
-    { name: 'file', kind: 'text', needed: false, possible: [], about: 'Take the changes from this file, or with "-" from a pipe. It holds the list itself or { "why": "…", "ops": [ … ] }. A single value can stand in a file as well: "@text.json" in the place of the value, with the double quotes. Only files inside of this repository are read' },
+    { name: 'file', kind: 'text', needed: false, possible: [], about: 'Take the changes from this file, or with "-" from a pipe. It holds the list itself or { "why": "…", "ops": [ … ] }. A single value can stand in a file as well: "@text.json" in the place of the value, with the double quotes. Only files inside of this repository are read. projects/<film>/out/ is a good place for one, git leaves it alone' },
     { name: 'before', kind: 'text', needed: false, possible: [], about: 'With add: id of the entry before which the new one goes. Left out: at the end' },
   ],
 };

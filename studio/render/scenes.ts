@@ -16,8 +16,8 @@ export async function loadScenes(urls: Record<string, string>): Promise<{ scenes
   return { scenes, issues };
 }
 
-/** Scene, line and second of an error that came out of a scene. */
+/** Scene, line and second of an error that came out of a scene, or out of what the scenes share. */
 export function issueOf(e: unknown, scene = ''): SceneIssue {
-  const x = e as Partial<FilmError> & { message?: string; stack?: string; t?: number; scene?: string }, at = /scenes\/(s\d\d)\.js[^\s):]*:(\d+):(\d+)/.exec(x.stack ?? '');
-  return { scene: x.scene ?? at?.[1] ?? scene, message: x.message ?? String(e), code: x.code ?? 'scene-error', ...(at ? { line: +at[2]!, column: +at[3]! } : {}), ...(x.t === undefined ? {} : { t: x.t }) };
+  const x = e as Partial<FilmError> & { message?: string; stack?: string; t?: number; scene?: string }, at = /scenes\/(s\d\d|shared)\.js[^\s):]*:(\d+):(\d+)/.exec(x.stack ?? '');
+  return { scene: at?.[1] === 'shared' ? 'shared' : x.scene ?? at?.[1] ?? scene, message: x.message ?? String(e), code: x.code ?? 'scene-error', ...(at ? { line: +at[2]!, column: +at[3]! } : {}), ...(x.t === undefined ? {} : { t: x.t }) };
 }

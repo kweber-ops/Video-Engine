@@ -1,6 +1,6 @@
 {
   "name": "video-engine",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "description": "Video studio: product films and scrolling product pages, built with Claude Code or GitHub Copilot in VS Code.",
   "type": "module",

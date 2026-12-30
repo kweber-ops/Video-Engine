@@ -20,6 +20,10 @@ export function wordsWithSigns(text: string): string[] {
 /** 'Excel-Listen.' and 'excel-listen' are the same word. */
 export const plainWord = (w: string): string => w.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}-]/gu, '').replace(/^-+|-+$/g, '');
 
+let signs: Intl.Segmenter | undefined;
+/** The signs that people see. An emoji is one, although it can be many characters, and so is a letter with its accent. */
+export const signsOf = (text: string): string[] => Array.from((signs ??= new Intl.Segmenter('en')).segment(text), x => x.segment);
+
 export interface CueTarget { line: string; word?: string; nth: number }
 
 /** 'l4' = the line, 'l4:sieben' = that word, 'l4:das#2' = the second time it is said. */

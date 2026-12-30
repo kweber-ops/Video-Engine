@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Film, Lang, Place, Problem, Timed } from '../engine/types.ts';
 import type { StudioEvent } from '../project/events.ts';
 import { listed, type Item } from '../project/approve.ts';
+import { samplesIn } from '../project/new.ts';
 import { filesOf } from '../project/print.ts';
 import { readAssets, type Project } from '../project/read.ts';
 import { free, PLACES } from '../checks/places.ts';
@@ -11,8 +12,8 @@ import { many } from './answer.ts';
 
 export const PARTS = ['plan', 'moves', 'sound', 'texts', 'approvals', 'problems', 'notes', 'log'] as const;
 export type Part = (typeof PARTS)[number];
-/** Everything `show` knows about a film. `film` is missing while the plan has a mistake, then there are no seconds. */
-export interface View { p: Project; lang: Lang; film: Film | null; rows: Item[]; problems: Problem[]; notes: StudioEvent[]; log: StudioEvent[] }
+/** Everything `show` knows about a film. `film` is missing while the plan has a mistake, then there are no seconds. `over`: nobody with fresh eyes looks at it again by itself. */
+export interface View { p: Project; lang: Lang; film: Film | null; rows: Item[]; problems: Problem[]; notes: StudioEvent[]; log: StudioEvent[]; over: string | null }
 
 const LONGEST = 24_000;                                                             // characters. Longer answers are cut by the assistants
 const n = (v: number): string => String(+v.toFixed(3)), sec = (t: number): string => String(+t.toFixed(2));
@@ -25,10 +26,15 @@ const time = (at: string): string => { const d = new Date(at), two = (v: number)
 const perLang = <T>(p: Project, v: Record<Lang, T> | undefined, as: (x: T) => string): string => (v === undefined ? '' : p.script.languages.length > 1 ? p.script.languages.filter(l => v[l] !== undefined).map(l => `${l} ${as(v[l]!)}`).join(', ') : as(Object.values(v)[0]!));
 
 /** Scenes, the page and the list of photos name a thing in quotes. */
-const names = (code: string, id: string): boolean => new RegExp(`(['"\`])(asset:)?${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1`).test(code);
+const literal = (id: string): string => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), names = (code: string, id: string): boolean => new RegExp(`(['"\`])(asset:)?${literal(id)}\\1`).test(code);
+/** Whether a scene draws this photo. Four parts of the kit take its name first. If a scene hands them a variable, the name stands in a list or a call of the scene itself. There the same word can still be a text, an icon or a cue, which other parts of the kit take first, or a mode, which is only compared. */
+export function draws(scene: string, id: string): boolean {
+  const code = scene.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ''), others = /\bk\.(?!(?:put|crop|rows|frame|pick)\()\w+\(\s*(['"`]).*?\1|[=!]==?\s*(['"`]).*?\2/g;
+  return new RegExp(`\\b(?:put|crop|rows|frame)\\(\\s*(['"\`])${literal(id)}\\1`).test(code) || (/\b(?:put|crop|rows|frame)\(\s*[^'"`\s]/.test(code) && names(code.replace(others, ''), id));
+}
 /** Which scene draws which text. */
 export function textsIn(p: Project): Map<string, string[]> {
-  const code = Object.entries(p.scenes).map(([id, file]) => ({ id, code: readFileSync(file, 'utf8') }));
+  const read = (id: string) => readFileSync(p.scenes[id]!, 'utf8'), code = Object.keys(p.scenes).filter(id => id !== 'shared').map(id => ({ id, code: read(id) + (p.scenes.shared && /\bk\.shared\b/.test(read(id)) ? read('shared') : '') }));
   return new Map(p.script.texts.map(t => [t.id, code.filter(c => names(c.code, t.id)).map(c => c.id)]));
 }
 
@@ -97,9 +103,9 @@ const unspokenText = (p: Project, problems: Problem[]): string[] => Object.entri
 /** A problem that does not stop anybody yet. A scene without its file is no fault, it is the next thing to write. */
 const hintText = (x: Problem): string => (x.code === 'scene-no-file' ? `${x.text} It is written by hand, .claude/skills/make-film/scenes.md shows how.` : `(only a hint) ${x.text}`);
 
-/** What is wrong: first what stops the film, then what is not recorded yet, then the hints. */
+/** What is wrong: first what stops the film, then what is not recorded yet, then the hints. The words of a pattern are one line, because it takes one call. */
 export function problemText({ p, problems }: Pick<View, 'p' | 'problems'>, all = false): string[] {
-  const rest = problems.filter(x => all || !isUnspoken(x)), most = all ? Infinity : 8, list = [...rest.filter(x => x.level !== 'warn').map(x => x.text), ...(all ? [] : unspokenText(p, problems)), ...rest.filter(x => x.level === 'warn').map(hintText)];
+  const samples = samplesIn(p), rest = problems.filter(x => (all || !isUnspoken(x)) && !(x.code === 'fact-unknown' && samples.some(s => s.endsWith(`/${x.where}`)))), most = all ? Infinity : 8, list = [...(samples.length ? [`Still the words of the sample, so nobody can approve or export the film: ${samples.join(', ')}`] : []), ...rest.filter(x => x.level !== 'warn').map(x => x.text), ...(all ? [] : unspokenText(p, problems)), ...rest.filter(x => x.level === 'warn').map(hintText)];
   return [...list.slice(0, most), ...(list.length > most ? [`and ${list.length - most} more: npx studio show ${p.film} --part problems`] : [])];
 }
 
@@ -124,7 +130,7 @@ export function filmText(v: View): string {
   const rest = [
     `colors: ${Object.entries(edit.colors).map(([role, c]) => `${role} ${c}`).join(', ')}`,
     `volume: ${Object.entries(edit.volume).map(([k, x]) => `${k} ${n(x)}`).join(', ')} | facts in facts.md: ${facts.join(', ') || 'none yet'}`,
-    ...title('PROBLEMS', problemText(v), 'none'), ...title('APPROVALS, only the person gives them', [approvalLine(v)].filter(Boolean)), ...title('LAST CHANGES', v.log.slice(-4).map(e => change(e))),
+    ...title('PROBLEMS', problemText(v), 'none'), ...title('APPROVALS, only the person gives them', [approvalLine(v), v.over ?? ''].filter(Boolean)), ...title('LAST CHANGES', v.log.slice(-4).map(e => change(e))),
   ];
   const put = (short: boolean): string => [...notes, ...(notes.length ? [''] : []), ...head(v), '', ...scenes(v, short), ...rest].join('\n'), whole = put(false);
   return whole.length <= LONGEST ? whole : `${put(true)}\n\nThis film is long, so the movements stand here only with their second. All values: npx studio show ${p.film} --part moves`;
@@ -146,7 +152,7 @@ export function partText(v: View, part: Part): string {
       `volume: ${Object.entries(edit.volume).map(([k, x]) => `${k} ${n(x)}`).join(', ')}`, `music/chords: ${edit.music.chords.map(c => `[${c.join(', ')}]`).join(' ')}, as MIDI notes, one chord for each bar`, ...edit.music.sections.map(x => `music/sections/${x.id} ${x.layers.join(' + ') || 'silence'}, cut ${n(x.cut)} Hz`), '',
       ...rows(edit.effects.map(e => `effects/${e.id} ${e.kind}${film ? ` at ${film.effects.filter(x => x.id.split('#')[0] === e.id).slice(0, 3).map(x => sec(x.at)).join(', ')}${(e.count ?? 1) > 3 ? ' …' : ''}` : ''}, ${timed(e)}${(['gain', 'pan', 'note', 'every', 'count'] as const).filter(k => e[k] !== undefined).map(k => `, ${k} ${n(e[k]!)}`).join('')}`), 'There are no effects yet.'),
     ],
-    approvals: () => ['Only the person gives them, in the studio and with the PIN.', ...v.rows.map(r => `${r.what === 'plan' || r.what === 'page' ? '' : `${r.what} `}${r.item}: ${r.state === 'stale' ? 'changed since' : r.state}${r.why ? `. ${r.why}` : ''}`)],
+    approvals: () => ['Only the person gives them, in the studio and with the PIN.', ...v.rows.map(r => `${r.what === 'plan' || r.what === 'page' ? '' : `${r.what} `}${r.item}: ${r.state === 'stale' ? 'changed since' : r.state}${r.why ? `. ${r.why}` : ''}`), ...(v.over ? [v.over] : [])],
     problems: () => rows(problemText(v, true), 'There are no problems: the film keeps all rules that can be checked without drawing it. The ten checks: npx studio check'),
     notes: () => rows(noteText(v), 'There is no open note of the person. They write one in the studio, and then it stands here and on top of show.'),
     log: () => {

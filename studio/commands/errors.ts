@@ -3,8 +3,10 @@ import { existsSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { FilmError } from '../engine/error.ts';
 import type { Who } from '../project/events.ts';
+import { SAMPLE } from '../project/new.ts';
 import { inside, listFilms, StudioError, toUrlPath } from '../project/paths.ts';
-import { briefFirst, quoted, WAIT } from './answer.ts';
+import { readProject } from '../project/read.ts';
+import { briefFirst, quoted, samplesFirst, WAIT } from './answer.ts';
 import { filmsText, nearest, newFilmText } from './fields.ts';
 
 /** What somebody was doing when it went wrong. */
@@ -19,13 +21,14 @@ export function explain(e: unknown, w: Where): Explained {
 
   if (code === 'no-film' && w.film) return noFilm(w.film, w, say);
   if (code === 'bad-name' && w.film) return say(message, betterName(w.film, w));
-  if (code === 'not-approved') return say(message, before(own ?? '', w, briefFirst(film, own ?? '')));
+  if (code === 'not-approved') return say(message, before(own ?? '', w, briefFirst(film, own ?? '') ?? samples(w)));
+  if (code === 'fact-unknown' && new RegExp(`\\b${SAMPLE}\\b`).test(message)) { const left = samples(w); if (left) return say('The film still has words of the sample, so it cannot leave the studio.', left); }
   if (own) return say(message, own);
 
   const shoot = code === 'words-unknown' && /npx studio shoot \S+ \S+$/.exec(message)?.[0]; if (shoot) return say(message, shoot);          // the scene is right, only the photo has not been read yet
-  const scene = /scenes\/(s\d\d)\.js/.exec(message)?.[1];
+  const scene = /scenes\/(s\d\d|shared)\.js/.exec(message)?.[1];
   if (scene && /^(text|move|cue|icon|asset)-unknown$/.test(code)) return say(message, `Correct the name in projects/${film}/scenes/${scene}.js${code === 'asset-unknown' ? `, or add the picture to projects/${film}/assets/assets.json` : code === 'icon-unknown' ? '' : `, or add it with npx studio op (npx studio help op shows how)`}`);
-  if (scene) return say(message, `Repair projects/${film}/scenes/${scene}.js, then look at it: npx studio look ${film} --scene ${scene}`);
+  if (scene) return say(message, `Repair projects/${film}/scenes/${scene}.js, then look at it: npx studio look ${film}${scene === 'shared' ? '' : ` --scene ${scene}`}`);
   if (code === 'bad-json' || code === 'no-file') return say(message, file(/^(\S+\.jsonl?)\b/.exec(message)?.[1], film));
   if (code === 'invalid' && w.command === 'op') return say(message, `${show}${partOf(/^(?:Change \d+ of \d+, )?([a-zA-Z]+)(?=[/:])/.exec(message)?.[1])} shows all names and values, npx studio help op the form of a change`);
   if (e instanceof FilmError) return say(message, `${show} --part problems`);
@@ -44,6 +47,9 @@ function betterName(name: string, w: Where): string {
   const near = nearest(slug(basename(name.replaceAll('\\', '/'))), all);
   return near ? `npx studio ${w.command} ${near}` : 'npx studio show lists all films';
 }
+
+/** The words of a pattern come before every approval. */
+const samples = ({ root, film }: Where): string | null => { try { return samplesFirst(readProject(root, film!)); } catch { return null; } };
 
 /** Before a step something is still open. An assistant must not try to do what only the person can do. `brief`: the plan is still the example. */
 function before(sentence: string, w: Where, brief: string | null): string {

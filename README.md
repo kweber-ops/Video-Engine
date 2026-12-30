@@ -94,7 +94,7 @@ The repository comes with a made-up brand, so that everything runs at once. Befo
    - `rules`: the smallest text and the free edge, as numbers without `px`.
 
    Leave `id` as it is, your films find the kit by it.
-2. `docs/facts.md`: what you may say about your company, each claim with its source. Assistants may take claims only from there. Whether a claim really stands there no check can see: read the plan before you approve it, above all the numbers marked "no claim".
+2. `docs/facts.md`: what you may say about your company, each claim with its source. Assistants may take claims only from there. Whether a claim really stands there no check can see: read the plan before you approve it, above all the sentences marked "no claim", and the numbers in photos. Any other number without a source makes check 10 red.
 3. `"say"` in `brand.json`: how the voice should read your name, if it reads it wrong. The spelling needs as many words as the name.
 
 `npx studio doctor` names what is not right in the kit, and which texts are still those of the sample. As long as an address of the sample is in it, check 10 of a film and check 2 of its page are red. The example film stays as it is: its brand lies in `brands/muster.json`. Films for several brands: copy `brand/brand.json` to `brands/<name>.json`, write `../brand/` before the paths of the fonts and the logo in it, change the values, and make the film with `npx studio new <film> --brand <name>`.

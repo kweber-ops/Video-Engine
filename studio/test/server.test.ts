@@ -402,6 +402,15 @@ describe('server', () => {
     } finally { await s.close(); await invisible.close(); await own.done(); }
   });
 
+  it('the server guards what the scenes share like a scene', async () => {
+    const own = await makeRoot(), name = file(own, 'scenes', 'shared.js'), at = '/files/mini/scenes/shared.js?v=1', good = "export default { id: 'shared', draw(t, k) { const c = 'can' + 'vas'; return { own: x => x[c] }; } };\n"; writeFileSync(name, good); assert.notEqual(guarded(good), good);
+    const s = await startStudio(own.root, { home: own.home, port: 0, run: slow }), invisible = await startVite(own.root);
+    try {
+      const x = await stateNow(s); assert.deepEqual([x.problems, x.scenes.shared!.code], [[], good]); for (const web of [s, invisible]) assert.equal((await ask(web.url, at)).body.toString(), guarded(good), web.url);
+      writeFileSync(name, good.replace('return', 'window.x; return')); const page = await open(s); await until(() => last(page).problems.some(p => p.code === 'scene-impure' && p.where === 'shared.js:1' && p.level === 'stop'), 'the mistake'); page.close(); assert.equal((await ask(s.url, at)).body.toString(), guarded(good), 'the last version that was right');
+    } finally { await s.close(); await invisible.close(); await own.done(); }
+  });
+
   it('a late answer does not count', async () => {
     const page = await open(s), answers: StudioState[] = [];
     await Promise.all([

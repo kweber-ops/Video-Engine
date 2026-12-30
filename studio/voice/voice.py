@@ -13,6 +13,8 @@ lines.json   {"voice": "<path>/de_DE-thorsten-medium.onnx", "helper": "eigentlic
 voice.json   {"lines": [{"id": "v1", "dur": 1.324, "words": [["Fertig", 0.012, 0.381], ...]}]}
 
 "words" are the whitespace separated words of "text", times in seconds from the start of the WAV file. "speed" (optional): 1 = normal, 0.9 = slower.
+"take" (optional): 0 = calm, always the same, as without it. 1, 2, 3 ...: the same words spoken once more with a natural variation. The same text,
+speed and number of the take give the same sound on the same computer.
 "helper" is a word of the language that espeak never joins with its neighbours. "skip" (optional): sounds that espeak makes but this
 voice never learned; it would speak them as a random noise, so they are left out.
 Relative paths start at the folder of lines.json. Exit code 0 = done, 2 = the input must change (reason on stderr).
@@ -29,6 +31,7 @@ QUIET = 10 ** (-45 / 20)      # a block below -45 dBFS (rms) is silence
 BLOCK = .005                  # s
 LEAD, TAIL = .012, .090       # s of silence before the first and after the last sound
 THREADS = 2                   # fixed: with "all cores" the last bit of the samples would depend on the computer
+NOISE = .667, .8              # how much a take varies, in its sound and in the lengths of its sounds. With half of it five takes helped only every third line that is hard to understand, with this seven out of nine
 
 
 class InputError(Exception):
@@ -200,8 +203,42 @@ def with_times(model):
         raise InputError("this voice file cannot report word times")
     if ceil[0] in outputs:
         return model
-    pack = lambda tag, content: bytes([tag, len(content)]) + content
     return model + pack(0x3A, pack(0x62, pack(0x0A, ceil[0])))
+
+
+def pack(tag, content):
+    """one short field of a protobuf message"""
+    return bytes([tag, len(content)]) + content
+
+
+LENGTHS, SOUNDS = "/dp/RandomNormalLike_output_0", "/RandomNormalLike_output_0"        # the two places where a voice draws random numbers
+
+
+def with_noise(model):
+    """The voice file with its random numbers as inputs. Inside, a session draws them one after the other, so a take would depend on everything
+    that was spoken before it. The nodes that draw them stay, but write under another name of the same length, where nobody reads."""
+    names = [name.encode() for name in (LENGTHS, SOUNDS)]
+    for name in names:
+        if model.count(pack(0x12, name)) != 1:
+            raise InputError("this voice file cannot speak several takes")
+        model = model.replace(pack(0x12, name), pack(0x12, name[:-1] + b"-"))               # NodeProto.output
+    numbers = pack(0x12, pack(0x0A, b"\x08\x01"))                                           # ValueInfoProto.type: a tensor of float
+    return model + pack(0x3A, b"".join(pack(0x5A, pack(0x0A, name) + numbers) for name in names))          # GraphProto.input
+
+
+class Take:
+    """Stands in for the session of the voice, with the random numbers that belong to this take"""
+
+    def __init__(self, session, number):
+        self.session, self.number = session, number
+
+    def run(self, _, inputs):
+        numbers, only = np.random.default_rng(self.number), onnxruntime.RunOptions()
+        only.only_execute_path_to_fetches = True
+        noise = lambda *shape: numbers.standard_normal((1, *shape), np.float32)
+        inputs = {**inputs, LENGTHS: noise(2, inputs["input"].shape[1]), SOUNDS: np.zeros((1, 192, 1), np.float32)}
+        frames = self.session.run([self.session.get_outputs()[1].name], inputs, only)[0].sum()          # first only the lengths: they say how many numbers the sound needs
+        return self.session.run(None, {**inputs, SOUNDS: noise(192, max(1, int(frames)))})
 
 
 def reader(config, skip):
@@ -212,20 +249,22 @@ def reader(config, skip):
     return voice
 
 
-def load(path):
+def load(path, varied):
     onnxruntime.disable_telemetry_events()        # Microsoft's Windows builds send usage data unless told not to
     options = onnxruntime.SessionOptions()
     options.intra_op_num_threads = THREADS
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")     # threads that wait shall sleep: on a busy computer it is twice as fast, and the sound is the same
-    return onnxruntime.InferenceSession(with_times(path.read_bytes()), options, providers=["CPUExecutionProvider"])
+    model = path.read_bytes()
+    return onnxruntime.InferenceSession(with_times(with_noise(model) if varied else model), options, providers=["CPUExecutionProvider"])
 
 
 # ---------------------------------------------------------------- sound
 
-def render(voice, text, speed, phonemes):
+def render(voice, text, speed, take, phonemes):
     """-> samples (peak = PEAK), start of every phoneme in samples (one more at the end)"""
-    # no noise: the same text always gives the same sound, whatever was spoken before
-    settings = SynthesisConfig(length_scale=voice.config.length_scale / speed, noise_scale=0, noise_w_scale=0, normalize_audio=False)
+    # calm is without noise: the same text always gives the same sound, whatever was spoken before
+    sound, lengths = NOISE if take else (0, 0)
+    settings = SynthesisConfig(length_scale=voice.config.length_scale / speed, noise_scale=sound, noise_w_scale=lengths, normalize_audio=False)
     chunks = list(voice.synthesize(text, settings, include_alignments=True))
     times = [a for c in chunks for a in c.phoneme_alignments or ()]
     starts = np.cumsum([0] + [a.num_samples for a in times])
@@ -294,9 +333,9 @@ def read(path):
         raise InputError(f'voice file missing: {" and ".join(map(str, missing))}')
     for k, x in enumerate(data["lines"]):
         x = x if isinstance(x, dict) else {}
-        name, text, speed = x.get("id"), x.get("text"), x.get("speed", 1)
-        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", name) or name.lower() in ids:
-            bad.append(f'lines[{k}]: "id" must be a new name made of letters, digits, "-" and "_"')
+        name, text, speed, take = x.get("id"), x.get("text"), x.get("speed", 1), x.get("take", 0)
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or name.lower() in ids:
+            bad.append(f'lines[{k}]: "id" must be a new name made of letters, digits, ".", "-" and "_"')
             continue
         ids.add(name.lower())
         if not isinstance(text, str):
@@ -305,8 +344,10 @@ def read(path):
             bad.append(f'line "{name}": {NOTHING}')
         elif isinstance(speed, bool) or not isinstance(speed, (int, float)) or not .5 <= speed <= 2:
             bad.append(f'line "{name}": "speed" must be a number from 0.5 to 2')
+        elif type(take) is not int or take < 0:
+            bad.append(f'line "{name}": "take" must be a whole number, 0 = calm')
         else:
-            lines.append(dict(id=name, words=[clean(w) for w in text.split()], speed=speed))
+            lines.append(dict(id=name, words=[clean(w) for w in text.split()], speed=speed, take=take))
     return dict(voice=voice, helper=data["helper"], skip=data.get("skip", ""), out=folder / data["out"], lines=lines, bad=bad)
 
 
@@ -341,11 +382,13 @@ def main():
             print(json.dumps(dict(id=line["id"], words=[[w, next(heard) if s else None] for w, s in zip(line["words"], line["spans"])]), ensure_ascii=False))
         return
 
-    voice.session, rate, result = load(job["voice"]), voice.config.sample_rate, []
+    sessions, rate, result = {varied: load(job["voice"], varied) for varied in {line["take"] > 0 for line in lines}}, voice.config.sample_rate, []
     out.mkdir(parents=True, exist_ok=True)
     (out / "voice.json").unlink(missing_ok=True)      # an interrupted run must not leave old times next to new sound
     for line in lines:
-        y, starts = render(voice, " ".join(line["words"]), line["speed"], line["phonemes"])
+        session = sessions[line["take"] > 0]
+        voice.session = Take(session, line["take"]) if line["take"] else session
+        y, starts = render(voice, " ".join(line["words"]), line["speed"], line["take"], line["phonemes"])
         y, words = settle(y, rate, [[w, int(starts[s[0]]), int(starts[s[1]])] if s else [w, None, None] for w, s in zip(line["words"], line["spans"])])
         save(out / f'{line["id"]}.wav', y, rate)
         result.append(dict(id=line["id"], dur=round(len(y) / rate, 3), words=words))

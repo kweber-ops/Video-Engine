@@ -6,11 +6,13 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { facts } from '../checks/facts.ts';
 import { loud } from '../checks/file.ts';
-import { kit, safe } from '../checks/kit.ts';
+import { kit, safe, unshown } from '../checks/kit.ts';
 import { hops, used } from '../checks/layout.ts';
-import { beat, ending, life, pace, quote, read, says, start } from '../checks/pace.ts';
+import { numbersIn } from '../checks/numbers.ts';
+import { beat, blank, ending, life, pace, quote, read, says, start, titled } from '../checks/pace.ts';
 import { order, still } from '../checks/picture.ts';
 import { framed } from '../checks/frames.ts';
+import { sender } from '../checks/craft.ts';
 import { faults } from '../checks/hints.ts';
 import { resting } from '../checks/words.ts';
 import { gather, runChecks, type Check, type Finding, type Result } from '../checks/run.ts';
@@ -26,7 +28,7 @@ import { readProject } from '../project/read.ts';
 import type { Draft } from '../render/export.ts';
 import { drawStills } from '../render/stills.ts';
 import { tool } from '../setup/tools.ts';
-import { change, makeRoot, readFile, type TestRoot } from './helpers.ts';
+import { change, makeRoot, readFile, tones, type TestRoot } from './helpers.ts';
 
 const IDS = ['start', 'beat', 'pace', 'read', 'kit', 'loud', 'order', 'safe', 'still', 'facts'] as const;
 const PIN = '246810';
@@ -50,9 +52,9 @@ function names(c: Pick<Check, 'items'> & { state?: string }, ...parts: RegExp[])
 }
 const fine = (c: Pick<Check, 'items' | 'found'>) => assert.deepEqual(c.items, [], c.found);
 
-/** A film in a folder of its own, with these changes. */
+/** A film in a folder of its own, with these changes. Its picture was put in by hand and shows no words. */
 const films: TestRoot[] = [];
-async function film(...changes: ((r: TestRoot) => void)[]): Promise<TestRoot> { const r = await makeRoot(); films.push(r); for (const f of changes) f(r); return r; }
+async function film(...changes: ((r: TestRoot) => void)[]): Promise<TestRoot> { const r = await makeRoot(); films.push(r); change<{ assets: { fact?: string }[] }>(file(r, 'assets', 'assets.json'), a => { a.assets[0]!.fact = 'none'; }); for (const f of changes) f(r); return r; }
 after(async () => { for (const r of films) await r.done(); });
 
 describe('checks: the good film', () => {
@@ -151,6 +153,17 @@ describe('checks: one change is found', () => {
     assert.match(c.safe.found, /, lines cut off, a text on words of a photo, things that touch, picture used on \d\d x \d\d %$/); names(c.safe, /"Probe" lies on "Neue Anfrage" in the photo "screen"\. Nobody can read them\./); names({ items: c.safe.hints! }, /only 14 px between "Demo" and "Bildschirm"/); names({ items: c.safe.hints! }, /1\.4 times as large as it is/);
   });
 
+  it('texts that nobody gets to see, and a headline by another name', async () => {
+    const ids = ['out', 'never', 'other', 'page', 'copied'], r = await film(r => {
+      script(r, s => { for (const id of [...ids, 'big']) s.texts.push({ id, role: 'label', fact: 'none', text: { de: `Das Wort ${id}`, en: `The word ${id}` } }); }); writeFileSync(file(r, 'page.json'), JSON.stringify({ sections: [{ text: 'Das Wort copied' }] }));
+      const s01 = file(r, 'scenes', 's01.js'); writeFileSync(s01, readFile(s01).replace("k.type('place'", `k.type('out', { x: -900, y: 300 }, { size: 60, color: k.color.ink });
+        if (k.format === 'wide') k.type('other', { x: 300, y: 1000 }, { size: 60, color: k.color.ink }); if (k.mode === 'page') k.card({ x: 540, y: 200 }, { w: 800, h: 100, fill: k.color.card }, () => k.type('page', { x: 0, y: 0 }, { size: 60, color: k.color.ink }));
+        if (t > 1 && t < 1.35) k.type('big', { x: 540, y: 300 }, { size: 92, color: k.color.ink });
+        k.type('place'`));
+    }), c = await check(r), hints = { items: (c.safe.hints ?? []).filter(x => !/the logo/.test(x.text)) };
+    names(hints, /^No scene shows the text "Das Wort never", not even for 0\.1 s\./, /k\.type\('never', …\)/); names(hints, /^0\.0 to 2\.9 s: "Das Wort out" is in the film, but nobody can read it: it lies outside of the picture\./); assert.equal(hints.items.length, 2, JSON.stringify(hints.items, null, 1));
+    names(c.read, /"Das Wort big" can be read for 0\.3 s, its 12 characters need 1\.0 s\./, /It is a label, but so large that people take it for a headline, so it counts as one\./);
+  });
   it('a frame, words that fade out and a round button, as the kit draws them', async () => {
     const one = async (style: string, inside: string, size: number) => (await check(await film(r => {
       writeFileSync(file(r, 'assets', 'words.json'), JSON.stringify({ version: 1, photos: { screen: [{ text: 'Neue Anfrage', at: [[20, 100, 70, 34], [130, 100, 105, 34]], colors: [['#999999', '#ffffff'], ['#999999', '#ffffff']] }] } }));
@@ -239,6 +252,24 @@ describe('checks: with a draft', () => {
     rmSync(now.file); assert.equal((await check(r, 'tall', 'de', now)).loud.state, 'open');
   });
 
+  it('half a LUFS and one dB of room are the limits', async () => {
+    const at = async (lufs: number) => loud(p(r), 'tall', 'de', (await draft(lufs)).file); for (const n of [-13.6, -14.4]) { const x = await at(n); fine(x); assert.ok(x.found.startsWith(`${n} LUFS`), x.found); }
+    names(await at(-13.4), /too loud: -13\.4 LUFS, it has to be -14 \(0\.5 more or less\)/); names(await at(-14.6), /too quiet: -14\.6 LUFS/);
+    const top = async (a: number) => { const wave = `if(between(t,1,1.025),${a},0.21)*sin(2*PI*440*t)`, wav = file(r, 'out', 'top.wav'); execFileSync(tool('ffmpeg'), ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `aevalsrc='${wave}|${wave}':s=48000:d=4`, wav]); return loud(p(r), 'tall', 'de', wav); };
+    const x = await top(0.881); fine(x); assert.match(x.found, /peak -1\.1 dBTP$/); names(await top(0.9016), /the loudest peak is at -0\.9 dBTP, at most -1 is allowed/);
+  });
+
+  it('a voice that is turned off or quieter than the music in every line is red, a covered line is a hint', async () => {
+    const q = await film(), at = (voice: number, music = 0.6, file?: string) => { decide(q, e => { e.volume.voice = voice; e.volume.music = music; }); return loud(p(q), 'tall', 'de', file); };
+    for (const file of [undefined, 'nowhere.mp4']) { const x = await at(0, 0.6, file); names(x, /^the voice is off: volume\/voice is 0, but the film has 2 recorded lines\./, /Turn it on: npx studio op mini set volume\/voice 1\. If this film is meant to have no voice, take its lines out of the script with op\.$/); assert.deepEqual([x.items.length, x.state, x.found], [1, undefined, 'the voice is off']); }
+    assert.equal((await at(0.05)).state, 'open', 'there is nothing to measure yet'); const mp4 = (await draft(-14)).file, hint = async (voice: number, music: number, ...parts: RegExp[]) => { const x = await at(voice, music, mp4), all = gather(x.hints ?? []); fine(x); assert.match(x.found, /^-14\.0 LUFS/); assert.equal(all.length, parts.length ? 1 : 0, JSON.stringify(all)); if (parts.length) names({ items: all }, ...parts); };
+    await hint(1, 0.6); await hint(0.5, 0.6);                                       // 11 dB louder than the music
+    await hint(0.2, 0.6, /^3\.3 to 4\.35 s: the music covers "Per Frage durchsuchbar\." \(l2\): the voice is only 6\.\d dB louder there, from 10 dB on one understands it easily\. The same goes for l1\./, /Turn the voice up from 0\.2 to 1: npx studio op mini set volume\/voice 1\. Then export the film again\.$/);
+    const lost = await at(0.05, 0.6, mp4); assert.equal(lost.hints, undefined); names({ items: gather(lost.items) }, /^3\.3 to 4\.35 s: nobody can follow the voice, because the music is louder in every line, in "Per Frage durchsuchbar\." \(l2\) by [45]\.\d dB\. One understands it easily if it is at least 10 dB louder than the music\./, /Turn the voice up from 0\.05 to 1: npx studio op mini set volume\/voice 1\. Then export the film again\.$/); await hint(0.12, 0.6, /the voice is only [12]\.\d dB louder there/);
+    writeFileSync(file(q, 'voice', 'de', 'l1.wav'), tones([[0, 1]], 1.05, 20)); await hint(1, 1.5, /\(l1\)/, /easily\. Turn the music down from 1\.5 to 0\.6: npx studio op mini set volume\/music 0\.6\./); await hint(1, 0.6, /\(l1\)/, /music down from 0\.6 to 0\.42: /);          // so deep that the words have no strength of their own
+    rmSync(file(q, 'timing.de.json')); assert.equal((await at(0)).state, 'open', 'nothing is recorded, so there is nothing to turn on');
+  });
+
   it('peaks, and files without sound', async () => {
     const wave = '0.217*sin(2*PI*440*t)+if(between(t,1,1.0005),0.75,0)', peak = file(r, 'out', 'peak.wav'), mute = file(r, 'out', 'mute.mp4'); mkdirSync(file(r, 'out'), { recursive: true });
     execFileSync(tool('ffmpeg'), ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `aevalsrc='${wave}|${wave}':s=48000:d=4`, peak]);
@@ -273,9 +304,13 @@ describe('checks: the rules in detail', () => {
   });
   const between = (t: number, a: number, b: number) => t > a - 1e-6 && t < b - 1e-6;
   const item = (x: Result, n = 0) => gather(x.items)[n]!;
+  /** The film with a movement that begins at another second. */
+  const begins = (id: string, at: number, f: Film = mini): Film => ({ ...f, moves: { ...f.moves, [id]: { ...f.moves[id]!, at } } });
 
   /** One entry that says all of this, and nothing else. */
   const only = (list: { text: string; fix: string }[], ...parts: RegExp[]) => { assert.equal(list.length, 1, JSON.stringify(list, null, 1)); names({ items: list as Check['items'] }, ...parts); };
+  /** What stands at the edge of every scene: the sign of the company, the name of the product and a note. */
+  const along: Partial<Seen> = { things: [thing('brand.logo', { box: [98, 278, 162, 342] })], texts: [text('Wissensdatenbank', { role: 'label', box: [180, 280, 620, 340] }), text('Beispieldaten', { role: 'note', box: [69, 1192, 422, 1247] })] };
   type At = [number, number, number, number]; const white = '#ffffff', card = (box: SeenThing['box'], o: Partial<SeenThing> = {}) => thing('card', { kind: 'card', box, ...o });
 
   describe('photos', () => {
@@ -335,9 +370,34 @@ describe('checks: the rules in detail', () => {
       assert.deepEqual(cut([300, 440, 1000, 900], { soft: [0, 60, 0, 0] }), []);
     });
 
+    it('a photo that is turned a little counts like a straight one, and one that has been thrown there may be cut', () => {
+      const turned = (degrees: number, ...a: Parameters<typeof photo>): SeenThing => {
+        const { whole, ...x } = photo(...a), [l, t, r, b] = whole!, w = degrees * Math.PI / 180, [m, n] = [(l + r) / 2, (t + b) / 2], turn = ([p, q]: number[]): [number, number] => [m + (p! - m) * Math.cos(w) - (q! - n) * Math.sin(w), n + (p! - m) * Math.sin(w) + (q! - n) * Math.cos(w)];
+        return { ...x, turned: [[l, t], [r, t], [r, b], [l, b]].map(turn) };
+      };
+      const cut = (degrees: number, o: Partial<SeenThing> = {}) => said([turned(degrees, 1.2, 0, 300, [300, 300, 850, 900], o)]).red, small = (degrees: number) => said([turned(degrees, 0.8, 100, 300)]).hints;
+      for (const degrees of [0, 0.2, -0.9]) only(cut(degrees), /^1\.0 to 1\.9 s: the right edge of its card cuts off "Was möchten Sie wissen\?" in the photo "page"\./); assert.deepEqual([cut(3), cut(-1.1), cut(0.2, { soft: [0, 0, 40, 0] })], [[], [], []]);
+      for (const degrees of [0, 0.2, 8]) only(small(degrees), /nobody can read the words in the photo "page": its largest letters are 26 px high/);
+      // It comes nearer so slowly that only its corners outside of the card move.
+      const near = all(resting(look(with_(), t => (between(t, 1, 2) ? { things: [turned(0.2, 1.2 * (1 + (t - 1) * 0.015), 0, 300, [300, 300, 850, 900], { settled: false })] } : {})), 'tall')).red; only(near, /the right edge of its card cuts off/);
+    });
+
     it('a photo that is drawn larger than it is', () => {
-      only(said([photo(1.8, -400, 300, [0, 300, 1080, 1200])]).hints.filter(y => /soft,|looks blurred/.test(y.text)), /the photo "page" is drawn 1\.8 times as large as it is/, /"scale" that is 1\.8 times as large/, /npx studio shoot mini page/);
-      assert.deepEqual(said([photo(1.8, -400, 300, [0, 300, 1080, 1200])], 'tall', with_({ file: 'page.svg' })).hints.filter(y => /looks blurred/.test(y.text)), []);
+      const blurred = (blown: number | undefined, o: Partial<SeenThing> = {}, film?: Film) => said([photo(1, -400, 300, [0, 300, 900, 1200], { ...(blown ? { blown } : {}), ...o })], 'tall', film).hints.filter(y => /blurred/.test(y.text));
+      only(blurred(1.8), /^1\.0 to 1\.9 s: the photo "page" is drawn 1\.8 times as large as it is, 900 px wide where it has only 500 px of its own\. So it looks blurred\./, /Give it a "scale" that is 1\.8 times as large \(assets\/shots\.json, at most 6\), then: npx studio shoot mini page\. Or draw it smaller\.$/);
+      assert.equal(blurred(1.3).length, 1); for (const n of [1.29, undefined]) assert.deepEqual(blurred(n), []); assert.equal(blurred(1.8, { whole: undefined, corners: [[0, 300], [900, 300], [900, 1200], [0, 1200]] }).length, 1, 'turned as well');
+      for (const o of [{ settled: false }, { o: 0.5 }]) assert.deepEqual(blurred(1.8, o), []); assert.deepEqual(blurred(1.8, {}, with_({ file: 'page.svg' })), []); only(blurred(1.8, {}, with_({ words: undefined })), /looks blurred/, /Put a larger file in its place, at least 1800 px wide \(assets\/assets\.json\)\. Or draw it smaller\.$/);
+      assert.deepEqual(blurred(1.8, { box: [0, 300, 900, 409] }), [], 'a stripe of its colour, the letters begin at 410'); assert.equal(blurred(1.8, { box: [0, 300, 900, 412] }).length, 1); assert.equal(blurred(1.8, { box: [0, 300, 900, 409] }, with_({ words: undefined })).length, 1, 'nobody knows what it shows');
+      assert.deepEqual(said([photo(1, -400, 300, [0, 300, 900, 1200], { blown: 1.8 }), card([0, 200, 1000, 1300])]).hints, [], 'a card hides it');
+    });
+
+    it('a photo under everything goes beyond the picture on purpose', () => {
+      // 4200 x 2100 px, the edges of the picture cut through "möchten" and "wissen?"
+      const wall = (o: Partial<Seen> = {}, x: Partial<SeenThing> = {}, below: SeenThing[] = [], at = -2000) => all(look(with_(), t => (between(t, 1, 2) ? { things: [...below, photo(4.2, at, -50, [0, 0, 1080, 1920], x)], texts: [text('Alles an einem Ort.', { box: [100, 1200, 900, 1300] })], ...o } : {}))).red;
+      assert.deepEqual(wall(), []); assert.deepEqual(wall({}, {}, [card([0, 0, 1080, 1920])]), [], 'on the colour of the scene'); assert.deepEqual(wall({ texts: [], things: [photo(4.2, -2000, -50, [0, 0, 1080, 1920]), card([200, 1000, 900, 1500])] }), []);
+      assert.equal(wall({ texts: [] }).length, 2, 'alone it is what people look at'); assert.equal(wall({}, {}, [card([100, 100, 900, 900])]).length, 2, 'it lies on something'); assert.equal(wall({}, { box: [0, 0, 1080, 1700] }).length, 2, 'it ends in the picture'); assert.equal(wall({}, { whole: [-2000, 0, 2200, 2100] }).length, 2, 'it is not larger on all sides');
+      const frame = (box: Box): Partial<Seen> => ({ frames: [{ box, line: 8, card: null, o: 1, settled: true, after: 1 }] }); only(wall(frame([500, 360, 1060, 550])), /^1\.0 to 1\.9 s: the right edge of its card cuts through the word "wissen\?" in the photo "page"\./, /Something points at this word, so it has to be whole: move the photo until it stands in the picture \(scenes\/s01\.js\)\.$/);
+      assert.deepEqual(wall(frame([100, 1190, 900, 1310])), [], 'a frame around something else'); assert.deepEqual(wall(frame([260, 360, 480, 550])), [], 'around a word that is whole'); assert.equal(wall({}, { strong: [[500, 360, 1060, 550]] }).length, 1);
     });
 
     it('pieces of one photo that were pasted together', () => {
@@ -358,8 +418,9 @@ describe('checks: the rules in detail', () => {
       const small = (z: number, box: SeenText['box']) => flies(1, 2, { box }, { things: [photo(z, 0, 300)] }); assert.deepEqual(small(0.8, [200, 440, 440, 520]), [], 'nobody could read them anyway'); only(small(1.2, [340, 530, 600, 620]), /over "Klein"/);          // two lines, one hint
       only(flies(1, 2, { box: [320, 385, 560, 560] }), /over "Was möchten Sie wissen\?"/);                  // the largest one
     assert.deepEqual(flies(1, 2, {}, { things: [photo(1, 0, 300, [0, 300, 310, 1200])] }), [], 'the words stand in the photo, but this piece of it is not drawn'); only(flies(1, 2, {}, { things: [photo(1, 0, 300, [0, 300, 420, 1200])] }), /over "Was möchten Sie wissen\?"/);
-      const two = (o: Partial<SeenText> = {}, below: Partial<SeenText> = {}) => all(look(mini, t => (between(t, 1, 2) ? { texts: [text('Alles an einem Ort.', below), text('Welche', { box: [320, 400, 560, 490], settled: false, ...o })] } : {})), 'tall', mini).hints; only(two(), /"Welche" flies over "Alles an einem Ort\."/); assert.deepEqual(two({ text: 'Alles an einem Ort.' }), [], 'a lens');
+      const two = (o: Partial<SeenText> = {}, below: Partial<SeenText> = {}) => all(look(mini, t => (between(t, 1, 2) ? { texts: [text('Alles an einem Ort.', below), text('Welche', { box: [320, 400, 560, 490], settled: false, ...o })] } : {})), 'tall', mini).hints; only(two(), /"Welche" flies over "Alles an einem Ort\."/); assert.deepEqual(two({ text: 'Alles an einem Ort.' }), [], 'a lens'); assert.deepEqual(two({ part: [440, 560] }, { part: [100, 440] }), [], 'one is wiped away, and the other one comes behind the same edge'); only(two({ part: [440, 560] }, { part: [100, 540] }), /flies over/);
       only(two({}, { settled: false }), /flies over/);                              // both fly: said once
+      only(two({}, { lost: 0.4 }), /flies over/);                                   // it lies under the other one, that is why nobody can read it
     });
 
     it('a text that rests on the words of a photo is red', () => {
@@ -368,7 +429,7 @@ describe('checks: the rules in detail', () => {
       only(lies(on), /^1\.0 to 1\.9 s: "Demo" lies on "Was möchten Sie wissen\?" in the photo "page"\. Nobody can read them\./, /The nearest place without words is 80 px higher: move it there \(scenes\/s01\.js\), or give it a card of its own\.$/); only(lies([320, 420, 560, 440]), /lies on/, /is 30 px lower: move it there/);
       for (const role of ['headline', 'label', 'ui', 'cta', 'caption'] as const) assert.equal(lies(on, { role }).length, 1, role);
       for (const o of [{ rough: 0.14 }, { rough: undefined }]) assert.deepEqual(lies(on, o), [], 'an area lies between them'); assert.deepEqual(lies(on, { text: 'möchten Sie' }), [], 'these are the words themselves');
-      assert.deepEqual(lies(on, { settled: false }), []); assert.deepEqual(lies(on, { contrast: 0 }), []); assert.deepEqual(lies([320, 442, 560, 502]), [], 'between two rows'); assert.equal(lies([320, 428, 560, 488]).length, 1, 'it covers only the foot of these letters'); assert.deepEqual(lies([320, 431, 560, 491]), [], 'nobody measures letters that exactly'); assert.deepEqual(lies(on, {}, [photo(1, 0, 300, undefined, { o: 0.5 })]), []); assert.deepEqual(lies(on, {}, [photo(1, 0, 300), card([300, 390, 600, 480])]), []);
+      assert.deepEqual(lies(on, { settled: false }), []); assert.deepEqual(lies(on, { contrast: 0 }), []); assert.deepEqual(lies([320, 442, 560, 502]), [], 'between two rows'); assert.equal(lies([320, 428, 560, 488]).length, 1, 'it covers only the foot of these letters'); assert.deepEqual(lies([320, 431, 560, 491]), [], 'nobody measures letters that exactly'); assert.deepEqual(lies(on, {}, [photo(1, 0, 300, undefined, { o: 0.5 })]), []); assert.deepEqual(lies(on, {}, [photo(1, 0, 300), card([300, 390, 600, 480])]), []); assert.ok(!lies(on, {}, [photo(1, 0, 300, [600, 300, 1000, 800])]).some(x => /lies on/.test(x.text)), 'the words stand in the photo, but this piece of it is not drawn');
       assert.equal(lies([90, 355, 330, 415], {}, [photo(0.75, -100, 300)]).length, 1); assert.deepEqual(lies([90, 355, 330, 415], {}, [photo(0.55, -40, 320)]), [], 'these words are too small to be read');
       const full = with_({ words: Array.from({ length: 25 }, (_, i) => ({ text: 'Zeile', at: [[300, i * 20, 150, 18]] as At[] })) }); only(lies([700, 900, 900, 960], {}, [photo(4, -800, 0)], full), /lies on "Zeile"/, /There is no free place above or below it\. Move the photo, or give the text a card of its own \(scenes\/s01\.js\)\.$/);
     });
@@ -377,6 +438,47 @@ describe('checks: the rules in detail', () => {
       const low = [photo(1, 0, 1100)], at: SeenText['box'] = [320, 1215, 560, 1245]; assert.deepEqual(sent(at, low), ['35 px lower']); assert.deepEqual(sent(at, low, [], 'nowhere at all'), ['35 px lower']); assert.deepEqual(sent(at, low, [], 'instagram-reel'), ['55 px higher'], 'below y 1248 no text is free');
       assert.deepEqual(sent(on, [photo(1, 0, 300)]), ['80 px higher']); assert.deepEqual(sent(on, [photo(1, 0, 300)], [text('Noch ein Text', { box: [300, 300, 700, 350] })]), ['154 px lower'], 'another text is there'); assert.deepEqual(sent(on, [photo(1, 0, 300), card([300, 335, 600, 380])]), ['154 px lower'], 'the edge of a card would run through it');
       assert.deepEqual(sent([320, 450, 560, 510], [photo(1, 0, 340, [0, 385, 1000, 840])]), ['149 px higher'], 'above the photo and not on its edge'); assert.deepEqual(sent([320, 450, 560, 510], [card([0, 200, 1000, 840]), photo(1, 0, 340, [0, 385, 1000, 840])]), ['80 px higher'], 'nobody sees where a photo ends that lies on a card');
+    });
+
+    it('a button that an edge cuts', () => {
+      // The question lies on a button of 700 x 60 px, and an icon stands left of it.
+      const button = [100, 90, 700, 60, 8], film = (...boxes: number[][]) => with_({ boxes }), cut = (things: SeenThing[], boxes = [button]) => { const x = said(things, 'tall', film(...boxes)), some = (l: typeof x.red) => l.filter(y => /cuts through/.test(y.text)); return { red: some(x.red), hints: some(x.hints) }; };
+      const none = { red: [], hints: [] }, at = (x: number, o: Partial<SeenThing> = {}) => photo(1, x, 300, [0, 300, 720, 800], o), bad = at(-280), one = (things: SeenThing[], boxes?: number[][]) => { const x = cut(things, boxes); assert.deepEqual([x.red.length, x.hints.length], [1, 0], JSON.stringify(x)); };
+      only(cut([bad]).red, /^1\.0 to 1\.9 s: the left edge of its card cuts through the button, the field or the row with "Was möchten Sie wissen\?" in the photo "page": only 74 % of it can be seen\./, /"around": \["Was möchten Sie wissen\?"\] in assets\/shots\.json/, /k\.card\(m, \{ w, photo: … \}\)/);
+      only(cut([photo(1, 400, 300)]).red, /the right edge of the picture cuts/, /only 83 %/); assert.deepEqual(cut([photo(1, 40, 300)]), none); assert.deepEqual(cut([at(-150)]), none, 'nobody notices 7 %'); assert.deepEqual(cut([photo(1, 960, 300)]), none, 'only its beginning');
+      assert.deepEqual(cut([at(-280, { soft: [60, 0, 0, 0] })]), none, 'an edge that fades out cuts nothing'); one([at(-280, { soft: [30, 0, 0, 0] })]); for (const o of [{ settled: false }, { o: 0.5 }, { whole: undefined }]) assert.deepEqual(cut([at(-280, o)]), none);
+      // what lies below it, beside it and over it
+      assert.deepEqual(cut([card([-100, 200, 800, 900]), bad]), none, 'inside of a card nobody sees where a photo ends'); one([card([-4, 296, 724, 804]), bad]); assert.deepEqual(cut([bad, card([-10, 380, 60, 460])]), none, 'something lies over the end'); one([bad, card([-10, 380, 60, 460], { o: 0.5 })]);
+      const left = photo(1, -90, 300, [0, 300, 300, 800]), right = (x: number, y = 0) => photo(1, x - 600, 300 + y, [x, 300, x + 210, 800]);
+      assert.deepEqual(cut([left, right(300)]), none, 'a field that was made shorter in its middle'); assert.ok(cut([left, right(330)]).red.length, 'there is a gap'); assert.ok(cut([left, right(300, 10)]).red.length, 'it goes on at another height');
+      // what may go on beyond the edge
+      assert.deepEqual(cut([bad], [[100, 90, 700, 250, 8]]), none, 'a page'); assert.deepEqual(cut([bad], [button, [100, 90, 700, 400, 12]]), none, 'the head of a page'); one([bad], [button, [40, 90, 760, 400, 12]]);
+      const row = [100, 90, 700, 120, 8], low = cut([photo(1, 40, 300, [40, 300, 1040, 450])], [row]); assert.deepEqual(low.red, []); only(low.hints, /the lower edge of its card cuts through .*"Was möchten Sie wissen\?".*only 50 %/);
+      assert.deepEqual(cut([photo(1, 40, 1770)], [row]), none, 'a list may go on beyond the picture'); assert.deepEqual(cut([photo(1, 40, 300, [40, 300, 1040, 450])], [[850, 130, 40, 40, 0]]), none);
+      only(cut([photo(1, -60, 300, [0, 300, 900, 800])], [[40, 100, 40, 40, 0]]).red, /cuts through a button, a field or an icon in the photo "page": only 50 %/, /^.*Move the photo until the edge lies beside it \(scenes\/s01\.js\)\.$/); assert.deepEqual(cut([photo(1, -50, 300, [0, 300, 900, 800])], [[40, 100, 20, 20, 0]]), none);
+    });
+    it('the words that the film points at have to be large', () => {
+      const points = (z: number, format: Format = 'tall', o: Partial<SeenThing> = {}) => { const x = said([photo(z, 40, 300, undefined, { strong: [[40 + 390 * z, 300 + 100 * z, 40 + 590 * z, 300 + 140 * z]], ...o })], format), some = (l: typeof x.red) => l.filter(y => /points at/.test(y.text)); return { red: some(x.red), hints: some(x.hints) }; };
+      only(points(0.6).red, /^1\.0 to 1\.9 s: the film points at "möchten Sie" in the photo "page", but its letters are only 20 px high\. From about 36 px on/, /Show them 1\.8 times as large: crop: k\.crop\('page', 'möchten Sie', width, height\)/, /"around" with "width"/);
+      const near = points(1); assert.deepEqual(near.red, []); only(near.hints, /only 33 px high/, /1\.1 times/); for (const x of [points(1.1), points(1, 'wide'), points(0.6, 'tall', { strong: [[40, 300, 100, 320]] }), points(0.6, 'tall', { settled: false })]) assert.deepEqual(x, { red: [], hints: [] });
+    });
+    it('the same words twice in one picture', () => {
+      const twice = (texts: SeenText[], things: SeenThing[] = [photo(1, 0, 300)], to = 2) => { const x = all(look(with_(), t => (between(t, 1, to) ? { texts, things } : {}))); assert.deepEqual(x.red.filter(y => /twice/.test(y.text)), []); return x.hints.filter(y => /twice/.test(y.text)); }, title = (words: string, o: Partial<SeenText> = {}) => text(words, { box: [100, 100, 900, 200], ...o });
+      only(twice([title('Was möchten Sie wissen?')]), /^1\.0 to 1\.9 s: "Was möchten Sie wissen\?" stands there twice, as a text of the film and in the photo "page"\./, /show a part of the photo that says something new/); assert.equal(twice([title('Möchten Sie wissen')]).length, 1, 'a part of it, however it is written');
+      for (const words of ['Klein gedruckt', 'Sie wissen', 'Was möchten wir wissen?']) assert.deepEqual(twice([title(words)]), [], words); assert.deepEqual(twice([title('Was möchten Sie wissen?')], undefined, 1.4), [], 'for a moment one becomes the other');
+      assert.deepEqual(twice([title('Was möchten Sie wissen?', { role: 'caption' })]), [], 'words that are spoken may stand there as well'); assert.deepEqual(twice([title('Was möchten Sie wissen?')], [photo(1, 0, 300), card([0, 350, 1000, 600])]), [], 'something hides it'); assert.deepEqual(twice([title('Was möchten Sie wissen?')], [photo(0.6, 0, 300)]), [], 'nobody can read it in the photo');
+      const pair = (words: string) => twice([title('Welche Frist hat der Vertrag Halle 3?'), text(words, { id: 'second', box: [100, 700, 900, 760], size: 60 })], []); only(pair('Welche Frist hat der Vertrag Halle 3?'), /"Welche Frist hat der Vertrag Halle 3\?" stands there twice\./, /^.*Take one of them out\. A headline/); assert.deepEqual(pair('Vertrag Halle 3'), [], 'a document has the name that the question says');
+    });
+    it('rows that break anew while a text changes its size', () => {
+      const rows = (at: (t: number) => string, o: Partial<SeenText> = {}) => all(look(mini, t => (between(t, 0, 3) ? { texts: [text(at(t), { id: 'title', ...o })] } : {})), 'tall', mini).hints.filter(x => /breaks its rows/.test(x.text));
+      only(rows(t => (t < 1.45 ? 'Welche Frist gilt\nfür Halle 3?' : 'Welche Frist\ngilt für Halle 3?')), /^1\.5 s: .* breaks its rows anew on its way, so its words jump\./, /the same size and w in its style, and let only s in its pose change/);
+      assert.deepEqual(rows(() => 'Welche Frist gilt\nfür Halle 3?'), []); assert.deepEqual(rows(t => 'Welche Frist gilt\nfür Halle 3?'.slice(0, 1 + Math.round(t * 10))), [], 'what is typed gets longer'); assert.deepEqual(rows(t => (t < 1.45 ? 'Welche Frist gilt\nfür Halle 3?' : 'Welche Frist\ngilt für Halle 3?'), { o: 0.1 }), []);
+    });
+    it('whose film it is: at the beginning, and large enough at the end', () => {
+      const logo = (w: number) => thing('brand.logo', { kind: 'icon', box: [100, 300, 100 + w, 380] }), end = mini.scenes.at(-1)!, seen = (from: number, w = 320) => look(mini, t => ({ things: t >= from - 1e-6 ? [logo(w)] : [] }));
+      assert.deepEqual(sender(mini, seen(0)), { first: [], last: [] }); assert.deepEqual(sender(mini, seen(3)).first, []); only(gather(sender(mini, seen(4)).first), /^0\.0 to 4\.0 s: nobody sees whose film this is before 4\.0 s\./, /k\.logo\(\{ x, y \}, 64, false, true\)/); only(gather(sender(mini, look(mini, () => ({}))).first), /nobody sees whose film this is\./);
+      const named = (words: string, product: string) => sender(mini, look(mini, () => ({ texts: [text(words, { role: 'label' })] })), product).first.length; assert.equal(named('Probeland Pro', 'Probeland'), 0, 'the name of the product counts'); assert.equal(named('Probelandung', 'Probeland'), 1); assert.equal(named('Neu', ''), 1);
+      only(gather(sender(mini, seen(0, 280)).last), /the logo is only 280 px wide in the last picture\. It should be about 300 px or more/, /1\.1 times as large/, new RegExp(`scenes/${end.id}\\.js`)); assert.deepEqual(sender(mini, look(mini, () => ({}))).last, [], 'whether there is one is not its matter');
     });
 
     it('red ones belong to check 8, hints stand beside it', async () => {
@@ -450,6 +552,15 @@ describe('checks: the rules in detail', () => {
       assert.match(fix(film(line(230, 'Auftrag #12'))), /photo\.strong\('Auftrag #12#1'\)/, 'a number that belongs to the words'); assert.match(fix(film(line(230, 'Seite 4'), line(300, 'Frist 3')), [340, 270, 700, 425]), /photo\.strong\(\['Seite 4', 'Frist 3'\]\)/);
       const two = { text: 'eins zwei drei vier', at: [[300, 230, 80, 40], [600, 230, 80, 40], [300, 300, 80, 40], [600, 300, 80, 40]], colors: [['#9ca3af', white]] }; assert.match(fix(film(two), [700, 270, 830, 425]), /photo\.strong\(\['zwei', 'vier'\]\)/, 'one column of a text');
     });
+    it('words that nobody can read there are no words for it, and those of another photo are named with their photo', () => {
+      const bad = [286, 146, 434, 214] as SeenFrame['box'], over = (things: SeenThing[], o: Partial<SeenFrame> = {}) => said([frame(bad, { after: things.length, ...o })], { things });
+      assert.equal(over([page()]).length, 1); const touches = (x: { text: string }[]) => x.filter(y => /runs through|px away/.test(y.text)); assert.equal(touches(over([page()])).length, 1); assert.deepEqual(touches(over([page(1, { o: 0.1 })])), [], 'a pale sheet far below is only ground');
+      assert.deepEqual(over([page(), card([250, 90, 420, 150]), card([410, 90, 560, 150]), card([388, 150, 560, 230])]), [], 'two cards hide the line above, a third one the sign beside it');
+      const below = { ...with_().assets, paper: { id: 'paper', file: 'paper.png', url: '', w: 1000, h: 500, source: '', words: [{ text: 'Rechnung', at: [[380, 170, 120, 24]] as At[], colors: [['#111111', white]] as [string, string][] }] } }, film: Film = { ...mini, assets: below }, real = with_().assets['page']!;
+      const two = said([frame([286, 150, 514, 214], { after: 2 })], { film, things: [thing('paper', { whole: [0, 0, 1000, 500], box: [0, 0, 1000, 500] }), page()] }); assert.deepEqual(two, [], 'the page lies on the paper');
+      const [side] = said([frame([286, 146, 434, 214], { after: 2 })], { film: { ...film, assets: { ...below, page: { ...real, words: [{ text: 'Seite', at: [[300, 160, 60, 40]] as At[], colors: [['#4b5563', white]] as [string, string][] }] } } }, things: [thing('page', { whole: [0, 0, 1000, 500], box: [0, 0, 370, 500] }), thing('paper', { whole: [0, 0, 1000, 500], box: [374, 0, 1000, 500] })] });
+      assert.match(side!.text, /runs through "Rechnung" in the photo "paper"/); assert.doesNotMatch(side!.text, /the words inside of it/);
+    });
     it('a text of the film counts too', () => {
       const title = text('Antwort', { box: [100, 600, 500, 680] }), at = (box: SeenFrame['box'], o: Partial<SeenText> = {}) => said([frame(box)], { texts: [{ ...title, ...o }] });
       only(at([80, 640, 520, 760]), /the frame runs through "Antwort"/); only(at([80, 688, 520, 760]), /only 4 px away from "Antwort"\./, /make it larger or smaller/); assert.deepEqual(at([80, 690, 520, 760]), []); assert.deepEqual(at([92, 592, 508, 688]), []); assert.deepEqual(at([80, 640, 520, 760], { o: 0.4 }), []);
@@ -489,6 +600,12 @@ describe('checks: the rules in detail', () => {
       const strong = [[350, 185, 610, 245]] as SeenThing['box'][]; only(left(80, '#9ca3af', { strong }), /fades out/); assert.deepEqual(left(50, '#9ca3af', { strong }), []); only(left(80, '#9ca3af'), /too pale: 2\.5 to 1/);          // one thing at a time
       const mixed = words('').slice(1).map(w => ({ ...w, colors: w.at.map((_, i) => [i < 2 ? '#111111' : '#9ca3af', white] as [string, string]) })); assert.deepEqual(said([frame(box)], { film: with_('', { words: mixed }), things: [page(1.2)] }), [], 'pale words beside dark ones do not fade out');
     });
+    it('and words that are marked without a frame may not either', () => {
+      const strong = [[350, 185, 610, 245]] as SeenThing['box'][], marked = (n: number, o: Partial<SeenThing> = {}, frames: SeenFrame[] = []) => said(frames, { film: with_('#9ca3af', { words: words('#9ca3af').slice(1) }), things: [page(1.2, { box: [320, 0, 1080, 600], soft: [n, 0, 0, 0], strong, ...o })] });
+      only(marked(80), /^1\.0 to 1\.9 s: "Seite 4 · § 7" is marked in the photo "page", but a part of these words fades out at its edge\./, /Keep them out of the edge that fades: k\.crop\('page', 'Seite 4 · § 7', width, height, 70\), or soft: 40 in k\.put \(scenes\/s01\.js\)\.$/);
+      assert.deepEqual(marked(50), []); assert.deepEqual(marked(80, { strong: undefined }), [], 'nobody points at them'); assert.deepEqual(marked(80, { strong: [[530, 185, 610, 245]] }), [], 'the marked ones stand far enough from it'); assert.deepEqual(marked(80, { settled: false }), []);
+      only(marked(80, {}, [frame(row.map(v => v * 1.2) as SeenFrame['box'])]), /^1\.0 to 1\.9 s: the frame points at/);          // said once
+    });
     it('of a whole area its largest line counts, and a text of the film is always readable', () => {
       const both = [286, 80, 540, 214] as SeenFrame['box'], big = (z: number) => said([frame(both.map(v => v * z) as SeenFrame['box'])], { film: with_('#9ca3af', { words: [{ text: 'Vertrag', at: [[300, 100, 220, 40]], colors: [['#111111', white]] }, { text: 'klein', at: [[300, 160, 90, 24]], colors: [['#9ca3af', white]] }] }), things: [page(z)] });
       assert.deepEqual(big(1), []); only(big(0.8), /points at "Vertrag", but its letters are only 26 px high/);
@@ -518,7 +635,25 @@ describe('checks: the rules in detail', () => {
       fine(start(film(), look(film(), () => ({ things: [screen, card(1, [100, 500, 600, 1000])] })), 'tall'));
       const tilted = (degrees: number, box = screen.box) => start(film(), look(film(), () => ({ things: [{ ...screen, box }, turned(degrees, [90, 450, 990, 1050])] })), 'tall'); assert.equal(tilted(1).items.length, 1, 'a card that is hardly turned covers it as well');
       for (const [degrees, box] of [[12, [400, 500, 980, 800]], [12, [100, 700, 680, 1000]], [-12, [100, 500, 680, 800]], [-12, [400, 700, 980, 1000]]] as [number, Box][]) fine(tilted(degrees, box));          // one corner of it can be seen beside the card, though the box around the card holds it
-      names({ items: gather(start(film(), look(film(), t => ({ things: t < 1.5 ? [screen, card(1, all)] : [screen] })), 'tall').items) }, /1\.0 s/, /"Bildschirm"/, /1\.5 s/, /0\.5 s earlier/);
+      const items = gather(start(film(), look(film(), t => ({ things: t < 1.5 ? [screen, card(1, all)] : [screen] })), 'tall').items); assert.equal(items.length, 2);
+      names({ items }, /^1\.0 s: the product has to be visible by now, but a card lies on all of "Bildschirm" until 1\.5 s\. Let it go 0\.5 s earlier, or draw the product after it \(scenes\/s01\.js\)\.$/);
+      names({ items }, /^0\.0 to 1\.5 s: there is no picture, card or text yet, at most 0\.5 s are allowed\. Let what lies on "Bildschirm" go 1\.5 s earlier \(scenes\/s01\.js\)\.$/);          // it is there, so an earlier start would change nothing
+    });
+    it('of the product counts what one sees of it, whatever lies on it', () => {
+      const under = (lost: number, till = 1.5, o: Partial<SeenThing> = {}) => { const x = start(film(), look(film(), t => ({ things: [{ ...screen, ...(t < till - 0.01 ? { lost } : {}), ...o }] })), 'tall'); return { ...x, items: gather(x.items) }; };          // 21 % of the picture
+      fine(under(0.95)); assert.equal(under(0.95).found, 'product from 0.0 s on, largest picture 21.2 %'); assert.equal(under(0.96).found, 'product from 1.5 s on, largest picture 21.2 %');
+      only(under(0.96).items, /^1\.0 s: the product has to be visible by now, but something lies on 96 % of "Bildschirm" until 1\.5 s\. Let it go 0\.5 s earlier, or draw the product after it: k\.bg, k\.fill, another picture and what a scene draws itself cover it \(scenes\/s01\.js\)\.$/);
+      const never = under(1, 99).items; assert.equal(never.length, 2); names({ items: never }, /something lies on all of "Bildschirm"\. Draw the product after it: k\.bg, k\.fill/); names({ items: never }, /the largest picture, icon or card covers 0 % of the picture/);
+      fine(under(0.5, 99, { settled: false })); fine(start(film(), look(film(), () => ({ things: [{ ...screen, lost: 1 }, { ...screen, id: 'pump' }] })), 'tall'));          // half of it is enough, and so is a second picture of it
+    });
+    it('a card over the whole picture is only its colour, and no large picture', () => {
+      const small = thing('screen', { product: true, box: [100, 500, 500, 850] }), ground = (box: Box) => start(film(), look(film(), () => ({ things: [thing('ground', { kind: 'card', box }), small] })), 'tall');
+      only(gather(ground([0, 0, 1080, 1920]).items), /the largest picture, icon or card covers 6\.7 % of the picture/); fine(ground([40, 0, 1040, 1920]));
+      assert.equal(ground([0, 0, 1080, 1863]).items.length, 1, '97 % of it is all of it'); fine(ground([0, 0, 1080, 1862]));
+    });
+    it('a large picture covers 8 percent of the picture', () => {
+      const wide = (w: number) => start(film(), look(film(), () => ({ things: [thing('screen', { product: true, box: [100, 500, 100 + w, 1000] })] })), 'tall');
+      only(gather(wide(331).items), /^0\.0 to 2\.0 s: the largest picture, icon or card covers 7\.9 % of the picture, at least 8 % are needed\./); fine(wide(332));
     });
     it('something outside of the picture, or a small icon, is not a picture at the start', () => {
       const out = start(film(), look(film(), () => ({ things: [thing('screen', { product: true, box: [1080, 0, 2000, 1900] })] })), 'tall');
@@ -526,21 +661,37 @@ describe('checks: the rules in detail', () => {
       assert.match(item(start(film(), look(film(), () => ({ things: [thing('icon mail', { kind: 'icon', box: [100, 100, 300, 300] }), screen].slice(0, 1) })), 'tall')).text, /1\.9 % of the picture/);
     });
     it('the first half second may be empty, not more', () => {
-      const from = (a: number, o: Partial<SeenThing> = {}) => start(film(), look(film(), t => (t > a - 0.001 ? { things: [{ ...screen, ...o }] } : {})), 'tall');
-      fine(from(0)); fine(from(0.5));
+      const from = (a: number, o: Partial<SeenThing> = {}, at = a) => start(begins('s01.screen', at, film()), look(film(), t => (t > a - 0.001 ? { things: [{ ...screen, ...o }] } : {})), 'tall');
+      fine(from(0)); fine(from(0.5)); names(from(0.8, {}, -0.2), /Draw "Bildschirm" 0\.8 s earlier in scenes\/s01\.js: its movement has begun at 0\.0 s, but the scene shows it only from 0\.8 s on\./);
       names({ items: gather(from(0.6).items) }, /^0\.0 to 0\.6 s: /, /no picture, card or text/, /at most 0\.5 s/, /Let "Bildschirm" start 0\.6 s earlier \(moves\/s01\.screen with op\)/);
       names(from(0.8, { move: undefined }), /scenes\/s01\.js/);
       fine(start(film(), look(film(), t => ({ things: t > 0.75 ? [screen] : [], texts: [text('Wo steht das?')] })), 'tall'));
       assert.equal(start(film(), look(film(), () => ({})), 'tall').items.filter(x => x.key === 'empty').length, 0, 'then the largest picture says enough');
     });
+    it('a sign, a name and a note that run through the film are no first picture', () => {
+      const from = (a: number, runs: Partial<Seen> = along) => gather(start(begins('s01.screen', a, film()), look(film(), t => ({ ...runs, things: [...(runs.things ?? []), ...(t > a - 0.001 ? [screen] : [])] })), 'tall').items);
+      only(from(0.8), /^0\.0 to 0\.8 s: there is no picture, card or text yet, at most 0\.5 s are allowed\. The logo, "Wissensdatenbank" and "Beispieldaten" alone do not fill a picture\./, /Let "Bildschirm" start 0\.8 s earlier/);
+      only(from(0.8, { things: [thing('icon mail', { kind: 'icon', box: [500, 900, 580, 980], move: undefined })] }), /no picture, card or text yet, .* The icon "mail" alone does not fill a picture\./); assert.equal(from(0.8, { things: [card([0, 0, 1080, 1920])] }).length, 1, 'a card over everything is only a colour');
+      assert.deepEqual(from(0.5), []); assert.deepEqual(from(0.8, { ...along, frames: [], texts: [text('Wo steht das?', { box: [100, 280, 500, 340] })] }), [], 'a headline is what the film says');
+    });
     it('in a feed the first picture says something', () => {
-      const from = (a: number, o: Partial<SeenText> = {}, place = 'instagram-reel') => { const seen = look(mini, t => ({ things: [screen], texts: t > a - 0.001 ? [text('Alles an einem Ort.', { move: 's01.place', ...o })] : [] })); return says(mini, seen, place); };
+      const from = (a: number, o: Partial<SeenText> = {}, place = 'instagram-reel') => { const seen = look(mini, t => ({ things: [screen], texts: t > a - 0.001 ? [text('Alles an einem Ort.', { move: 's01.place', ...o })] : [] })); return says(begins('s01.place', a), seen, place); };
       fine(from(0)); fine(from(0.2)); assert.equal(from(0.2).found, 'first words at 0.2 s');
       names({ items: gather(from(0.3).items) }, /^0\.0 to 0\.3 s: the first picture says nothing, "Alles an einem Ort\." can be read only from 0\.3 s on/, /preview picture/, /Let "Alles an einem Ort\." start 0\.2 s earlier \(moves\/s01\.place with op\)/);
       names(from(0.8, { move: undefined }), /scenes\/s01\.js/); names(from(0, { size: 40 }), /no text of at least 56 px/); names(from(0, { o: 0.5 }), /says nothing/);
-      const note = text('Demo mit Beispieldaten', { role: 'note', box: [100, 200, 700, 260], size: 60 }), after = (a: number) => gather(says(mini, look(mini, t => ({ things: [screen], texts: [note, ...(t > a - 0.001 ? [text('Alles an einem Ort.', { move: 's01.place' })] : [])] })), 'instagram-reel').items);
+      const note = text('Demo mit Beispieldaten', { role: 'note', box: [100, 200, 700, 260], size: 60 }), after = (a: number) => gather(says(begins('s01.place', a), look(mini, t => ({ things: [screen], texts: [note, ...(t > a - 0.001 ? [text('Alles an einem Ort.', { move: 's01.place' })] : [])] })), 'instagram-reel').items);
       assert.deepEqual(after(0), []); only(after(0.6), /"Alles an einem Ort\." can be read only from 0\.6 s on/, /start 0\.5 s earlier/); only(after(99), /no text of at least 56 px that can be read, and a note does not count/);          // a note says something about the film, and not what the film says
       fine(from(0, { role: 'ui' })); fine(from(0.8, {}, 'website')); fine(says(mini, look(mini, () => ({ things: [screen] })), 'instagram-reel'));          // a question that is being typed says something too, a website has time, and a film without any word is meant like that
+    });
+    it('a headline that stands in the first picture unseen is the one to repair', () => {
+      const first = (o: Partial<SeenText>, next = true) => gather(says(mini, look(mini, t => ({ things: [screen], texts: [...(t < 2.95 ? [text('Alles an einem Ort.', { move: 's01.place', ...o })] : next ? [text('Per Frage durchsuchbar.', { move: 's02.ask' })] : [])] })), 'instagram-reel').items);
+      only(first({ contrast: 0.02 }), /^0\.0 to 3\.0 s: the first picture says nothing, "Alles an einem Ort\." stands there, but nobody can see it\. People decide/, /Give it another colour than what is behind it \(scenes\/s01\.js\)\.$/); only(first({ lost: 0.5 }), /nobody can see it/, /Draw it after what lies on it, or keep the two apart \(scenes\/s01\.js\)\.$/);
+      only(first({ contrast: 0.02 }, false), /^0\.0 s: the first picture says nothing, "Alles an einem Ort\." stands there, but nobody can see it/); only(first({ contrast: 0.02, size: 40 }), /"Per Frage durchsuchbar\." can be read only from 3\.0 s on/); only(first({ contrast: 0.02, role: 'note' }), /"Per Frage durchsuchbar\." can be read only from 3\.0 s on/);
+    });
+    it('pale letters in the first picture are as good as none', () => {
+      const from = (ratio: number, place = 'instagram-reel', until = 0.4) => says(mini, look(mini, t => ({ things: [screen], texts: [text('Alles an einem Ort.', { move: 's01.place', ratio: t < until - 0.001 ? ratio : 12 })] })), place);
+      fine(from(3)); fine(from(1.4, 'website')); fine(from(1.4, 'instagram-reel', 0.2)); names({ items: gather(from(1.44).items) }, /^0\.0 to 0\.4 s: the first picture has "Alles an einem Ort\." only in pale letters, 1\.4 to 1 against their ground instead of at least 3 to 1, and people can read it only from 0\.4 s on\./, /Draw it in full colour from the first picture on \(scenes\/s01\.js\)/);
+      only(gather(from(1.4, 'instagram-reel', 99).items), /only in pale letters, .* instead of at least 3 to 1\. People decide/);          // and it never gets any darker
     });
     it('a film in which no picture is marked as the product says so', () => {
       const none = { ...film(), assets: {} };
@@ -580,6 +731,12 @@ describe('checks: the rules in detail', () => {
       const photo = (whole: SeenThing['box'], box = PLACE): Side => ({ things: [thing('page', { box, whole })] }); names({ items: cut(photo([0, 400, 1000, 900]), photo([-20, 390, 1020, 910])) }, /the photo "page" jumps: 4 % larger/, /^3\.0 s: at the change.*/, /Let it begin in scenes\/s02\.js 3\.8 % smaller, then it stands where scenes\/s01\.js ends\. Or let it change clearly, by a fifth of its size or more\.$/); assert.deepEqual(cut(photo([0, 400, 1000, 900]), photo([-200, 300, 1200, 1000], by(0, 10))), [], 'it shows clearly another part');
       assert.deepEqual(cut({ things: [thing('icon mail', { kind: 'icon' })] }, { things: [thing('icon mail', { kind: 'icon', box: by(10) })] }), []);
     });
+    it('a photo that is a seventh larger after the change stumbles, one that is a quarter larger comes nearer', () => {
+      const larger = (z: number, x = 0): Side => ({ things: [thing('page', { box: PLACE, whole: [540 - 500 * z + x, 750 - 300 * z, 540 + 500 * z + x, 750 + 300 * z] })] });
+      names({ items: cut(larger(1), larger(1.145, 60)) }, /the photo "page" jumps: 60 px to the right and 14\.5 % larger\./, /clearly, by a fifth of its size or more/); names({ items: cut(larger(1.145), larger(1)) }, /jumps: 12\.7 % smaller/);
+      assert.deepEqual([cut(larger(1), larger(1.25)), cut(larger(1.25), larger(1)), cut(larger(1), larger(1.145, 130))], [[], [], []], 'also when it stands somewhere else');
+      const words = (z: number): Side => ({ texts: [text('Wo steht das?', { box: [100, 400, 100 + 700 * z, 400 + 100 * z], size: 100 * z })] }); names({ items: cut(words(1), words(1.15)) }, /"Wo steht das\?" jumps: .*15 % larger/); assert.deepEqual(cut(words(1), words(1.3)), []);
+    });
     it('the same words under another name are the same text', () => {
       const says = (id: string, words: string, y: number): Side => ({ texts: [text(words, { id, box: [100, 400 + y, 900, 500 + y] })] });
       names({ items: cut(says('kopf', 'Alles an einem Ort.', 0), says('titel', 'Alles an einem Ort.', 12)) }, /"Alles an einem Ort\." jumps: 12 px down/); assert.deepEqual(cut(says('kopf', 'Alles an einem Ort.', 0), says('titel', 'Alles?', 12)), []);
@@ -615,6 +772,14 @@ describe('checks: the rules in detail', () => {
       const x = see(t => ({ things: [big(t < 3 ? [65, 100, 1015, 1800] : [300, 700, 700, 900])] })); only(x.items, /s01 87 x 88 %, s02 37 x 10 %\./, /Begin with scenes\/s02\.js/);
       const end = see(t => ({ things: [big([300, 700, 700, t < 3 ? 1200 : 900], { product: t < 3 })] })); only(end.items, /s01 37 x 26 %, s02 37 x 10 %\./, /let the one with the product run on down to the lower edge: .*Begin with scenes\/s01\.js/);          // where the product is there is something to make larger
     });
+    it('one scene may be emptier than the film has to be, but only by half', () => {
+      const two = (box: SeenThing['box'], cut = 3, more: Partial<Seen> = {}) => { const all = quiet(), film = { ...all, scenes: [{ ...all.scenes[0]!, to: cut }, { ...all.scenes[1]!, from: cut }] }, x = used(film, look(film, t => (t < cut - 0.01 ? { things: [big([0, 0, 1080, 1920])] } : { things: [big(box)], ...more })), 'tall', 'instagram-reel'); return { ...x, items: gather(x.items) }; };
+      const small: SeenThing['box'] = [216, 600, 864, 1176]; assert.equal(two(small).found, 'picture used on 80 x 65 %', 'on average there is enough');
+      only(two(small).items, /^3\.0 to 6\.0 s: in "die Frage" what one sees takes only 60 x 30 % of the picture\. The whole film needs 75 x 55 %, and a single scene at least half of that\./, /Let photos, cards and texts in scenes\/s02\.js take 1\.2 times as much of the picture, larger or spread over more of it: only texts have to stay above y 1248\.$/);
+      fine(two([216, 600, 864, 1260])); assert.equal(two([216, 600, 864, 1259]).items.length, 1);
+      assert.equal(two(small, 4.5).items.length, 1, 'on for 1.5 s'); fine(two(small, 4.6)); fine(two(small, 3, { things: [], texts: [text('Alles an einem Ort.')] }));                                                        // a line alone is a statement
+      only(two([400, 900, 680, 1000]).items, /only 62 % of the width and 52 % of the height/, /Begin with scenes\/s02\.js/);                                 // the whole film first, it names the scene as well
+    });
     it('everything counts that one sees, together', () => {
       const parts = { texts: [text('Alles an einem Ort.', { box: [65, 300, 700, 400] })], things: [big([400, 1200, 1015, 1500], { kind: 'card' })] }; fine(see(() => parts));
       assert.equal(see(() => ({ ...parts, texts: [{ ...parts.texts[0]!, o: 0.3 }] })).items.length, 2); assert.equal(see(() => ({ ...parts, things: [{ ...parts.things[0]!, kind: 'icon' as const }] })).found, '', 'only text is a statement of its own');
@@ -627,6 +792,12 @@ describe('checks: the rules in detail', () => {
       fine(card([0, 600])); fine(card([600, 0])); only(card([0, 610]).items, /only 46 % of the height/, /^.* Make photos and texts larger, not only the cards around them: an empty card fills nothing\. Give cards and photos x 540/); only(card([610, 0]).items, /only 46 % of the height/);
       only(card([0, 610], { kind: 'picture' }).items, /only 46 %/); fine(card([0, 610], { id: 'pump', kind: 'picture' })); fine(card([0, 0], { empty: undefined }));          // nobody knows how much of a photo without words is a quiet ground
       only(see(() => ({ things: [big([65, 300, 1015, 1800], { kind: 'card', empty: [1500, 1500] }), big([65, 300, 1015, 800])] })).items, /only 26 % of the height/); assert.equal(card([1500, 1500]).found, '', 'nothing there at all');
+    });
+    it('a card that nobody can see fills nothing, only what stands on it', () => {
+      const card = (o: Partial<SeenThing>): Partial<Seen> => ({ things: [big([65, 300, 1015, 1800], { kind: 'card', ...o })] }), headline = [300, 960, 780, 1080] as SeenThing['box']; fine(see(() => card({})));
+      only(see(() => card({ flat: headline })).items, /only 44 % of the width and 6 % of the height/); fine(see(() => card({ flat: [65, 700, 1015, 1800] }))); assert.equal(see(() => card({ flat: [65, 300, 65, 300] })).found, '', 'nothing stands on it');
+      const f: Film = { ...mini, productBy: 0 }, first = (o: Partial<SeenThing>) => start(f, look(f, () => ({ things: [big([0, 0, 1080, 1000]), card(o).things![0]!].slice(1) })), 'tall').items.map(i => i.text); assert.notDeepEqual(first({ flat: headline }), first({}), 'nor is it something large');
+      const empty = (o: Partial<SeenThing>) => blank(mini, look(mini, t => (between(t, 1, 2.4) ? card(o) : { things: [big([0, 0, 1080, 1000])] })), 'tall').items; only(empty({ flat: [65, 300, 65, 300] }), /the picture is empty for 1\.4 s/); assert.deepEqual(empty({}), []);
     });
     it('while it flies in it says nothing, a slow approach counts', () => {
       fine(see(t => ({ things: [t < 4 ? big([200, 500, 880, 1000], { settled: false }) : big([65, 100, 1015, 1800])] }))); assert.equal(see(() => ({ things: [big([200, 500, 880, 1000], { settled: false })] })).items.length, 1, 'if nothing ever rests, everything counts');
@@ -658,11 +829,15 @@ describe('checks: the rules in detail', () => {
     const title = () => text('Alles an einem Ort.', { box: BOX, move: 's01.place' });
     const both = (s: Partial<Seen>, film = mini, to = 2) => { const x = faults(film, look(film, t => (between(t, 1, to) ? s : {})), 'tall'); return { red: gather(x.items), hints: gather(x.hints) }; };
     const known = (): Film => ({ ...mini, assets: { ...mini.assets, screen: { ...mini.assets.screen!, words: [] } } });
-    it('less than 10 px are red, up to 24 px a hint', () => {
+    it('less than 10 px are red, up to 24 px a hint, beside large letters up to 48 px', () => {
       const near = (px: number) => both({ texts: [title()], things: [card([100, 500 + px, 900, 900])] });
-      only(near(9).red, /^1\.0 to 1\.9 s: there are only 9 px between "Alles an einem Ort\." and a card\./, /15 px away/, /moves\/s01\.place with op/); only(near(0).red, /touch each other/, /24 px away/); only(near(-6).red, /run into each other by 6 px/, /30 px away/);
-      assert.deepEqual(near(10).red, []); only(near(10).hints, /there are only 10 px/, /14 px away/); only(near(23).hints, /23 px/); assert.deepEqual(near(24), { red: [], hints: [] });
+      only(near(9).red, /^1\.0 to 1\.9 s: there are only 9 px between "Alles an einem Ort\." and a card\./, /31 px away/, /moves\/s01\.place with op/); only(near(0).red, /touch each other/, /40 px away/); only(near(-6).red, /run into each other by 6 px/, /46 px away/);
+      assert.deepEqual(near(10).red, []); only(near(10).hints, /there are only 10 px/, /30 px away/); only(near(39).hints, /39 px/, / 1 px away/); assert.deepEqual(near(40), { red: [], hints: [] }, 'letters of 100 px');
+      const beside = (size: number, px: number, role: SeenText['role'] = 'headline') => both({ texts: [text('Neu', { box: [100, 500 - size, 500, 500], size, role })], things: [card([100, 500 + px, 900, 900])] }); only(beside(200, 47).hints, /47 px/, / 1 px away/); assert.deepEqual(beside(200, 48), { red: [], hints: [] });
+      for (const [size, role] of [[56, 'headline'], [100, 'note']] as const) { only(beside(size, 23, role).hints, /23 px/, /17 px away/); assert.deepEqual(beside(size, 24, role), { red: [], hints: [] }); }
       assert.deepEqual(near(-30), { red: [], hints: [] }, 'what lies half on it is a matter for check 8 itself');
+      const small = (id: string, px: number) => both({ texts: [text('mustermarke.example', { id, role: 'label', box: [100, 440, 700, 500], size: 56 })], things: [card([700 + px, 300, 1000, 900])] });
+      only(small('brand.url', 7).red, /only 7 px between "mustermarke\.example" and a card/); only(small('brand.url', 23).hints, /23 px/); assert.deepEqual(small('brand.url', 24), { red: [], hints: [] }); assert.deepEqual(small('place', 7), { red: [], hints: [] }, 'a label may stand close, the address is what people have to find');
       const goes = faults(mini, look(mini, t => ({ texts: [title()], things: [card([100, t < 1.5 ? 508 : 514, 900, 900])] })), 'tall'); only(gather(goes.items), /8 px/); assert.deepEqual(goes.hints.filter(h => h.at! < 3), [], 'what is red somewhere in a scene is no hint in the rest of it');
     });
     it('a card, a photo, the logo and another text', () => {
@@ -670,16 +845,38 @@ describe('checks: the rules in detail', () => {
       only(both({ texts: [title()], things: [thing('brand.logo', { box: [100, 505, 500, 600] })] }).red, /5 px between "Alles an einem Ort\." and the logo/); only(both({ texts: [title(), text('Welche Frist gilt?', { box: [100, 503, 700, 560], role: 'note' })] }).red, /3 px between "Alles an einem Ort\." and "Welche Frist gilt\?"/);
       only(both({ texts: [title()], things: [thing('screen', { box: [100, 505, 900, 900] })] }, known()).red, /the photo "screen"/); only(both({ texts: [title()], things: [card([100, 505, 900, 900]), thing('screen', { box: [100, 505, 900, 900] })] }, known()).red, /and a card\./);          // a photo that fills its card
       const hint = both({ texts: [title()], things: [thing('screen', { box: [100, 505, 900, 900] })] }); assert.deepEqual(hint.red, [], 'nobody knows whether its edges can be seen'); only(hint.hints, /the photo "screen"/);
-      assert.deepEqual(both({ texts: [title()], things: [thing('screen', { box: [100, 485, 900, 900], soft: [0, 80, 0, 0] })] }, known()), { red: [], hints: [] }, 'where it fades out there is no edge');
+      assert.deepEqual(both({ texts: [title()], things: [thing('screen', { box: [100, 485, 900, 900], soft: [0, 120, 0, 0] })] }, known()), { red: [], hints: [] }, 'where it fades out there is no edge');
+    });
+    it('the logo under a headline or a note, however deep it lies there', () => {
+      const sign = (box: SeenThing['box'], o: Partial<SeenThing> = {}, x: Partial<SeenText> = {}) => both({ texts: [text('Alles an einem Ort.', { box: BOX, move: 's01.place', ...x })], things: [thing('brand.logo', { box, ...o })] }), none = { red: [], hints: [] };
+      only(sign([110, 410, 174, 474]).red, /"Alles an einem Ort\." and the logo run into each other by 74 px\./, /114 px away \(moves\/s01\.place with op\)/); only(sign([110, 440, 130, 460], {}, { role: 'note' }).red, /run into each other by 30 px/); only(sign([0, 300, 1080, 700]).red, /run into each other/);
+      assert.deepEqual(sign([110, 410, 174, 474], { o: 0.5 }), none, 'a pale one is only a ground'); assert.deepEqual(sign([110, 410, 174, 474], {}, { role: 'label' }), none);
+      const rows = (box: SeenThing['box']) => sign(box, {}, { text: 'Alles an einem\nOrt.', box: [100, 300, 900, 500] }); assert.deepEqual(rows([700, 420, 764, 484]), none, 'beside a short row is room for it'); only(rows([700, 320, 764, 384]).red, /run into each other by 84 px/);
+      assert.deepEqual(both({ texts: [title()], things: [thing('brand.logo', { box: [110, 410, 174, 474] }), card([90, 390, 910, 510])] }), none, 'what lies under a card is gone');
+    });
+    it('a card or a photo that lies on a part of the logo', () => {
+      const logo = (o: Partial<SeenThing> = {}) => thing('brand.logo', { box: [100, 400, 409, 496], ...o }), on = (left: number, o: Partial<SeenThing> = {}, x: Partial<SeenThing> = {}) => both({ things: [logo(x), card([left, 300, 980, 1200], { move: 's01.screen', ...o })] }), none = { red: [], hints: [] };
+      only(on(274).red, /^1\.0 to 1\.9 s: 44 % of the logo cannot be seen, because "Bildschirm" lies on it\./, /Keep the two apart: move one of them 175 px away \(moves\/s01\.screen with op\)\.$/); only(on(274, { move: undefined }).red, /because a card lies on it/, /\(scenes\/s01\.js\)/);
+      only(on(399).red, /3 % of the logo/); assert.deepEqual([on(400), on(409)], [none, none], 'less than a tenth of its height is nothing'); assert.deepEqual(on(90), none, 'gone completely: it was wiped away');
+      for (const [o, x] of [[{ o: 0.5 }, {}], [{ settled: false }, {}], [{}, { settled: false }], [{}, { o: 0.5 }], [{ kind: 'icon' }, {}]] as Partial<SeenThing>[][]) assert.deepEqual(on(274, o, x), none, JSON.stringify([o, x]));
+      assert.deepEqual(both({ things: [card([274, 300, 980, 1200]), logo()] }), none, 'the logo stands on the card'); assert.deepEqual(both({ things: [logo(), card([274, 300, 980, 1200]), card([90, 390, 1000, 1210])] }), none);
+      const photo = (film?: Film) => both({ things: [logo(), thing('screen', { box: [274, 300, 980, 1200] })] }, film); only(photo(known()).red, /because the photo "screen" lies on it/); assert.deepEqual(photo().red, [], 'nobody knows whether its edges can be seen'); only(photo().hints, /because the photo "screen" lies on it/);
+      const tilted = (y: number) => both({ things: [logo({ box: [100, y, 409, y + 96] }), turned(-8, [190, 512, 1010, 2288])] }); assert.deepEqual(tilted(420), none, 'beside the edge of a turned card'); only(tilted(500).red, /of the logo cannot be seen, because "Bildschirm" lies on it/, /88 px away/); assert.deepEqual(tilted(600), none);
+    });
+    it('an icon behind the words of a headline is a hint, a pale one is only a ground', () => {
+      const behind = (box: SeenThing['box'], o: Partial<SeenThing> = {}, x: Partial<SeenText> = {}) => both({ texts: [text('Alles an einem Ort.', { box: BOX, move: 's01.place', ...x })], things: [thing('icon search', { kind: 'icon', box, ...o })] }), none = { red: [], hints: [] }, { red, hints } = behind([300, 350, 500, 550]);
+      assert.deepEqual(red, []); only(hints, /^1\.0 to 1\.9 s: "Alles an einem Ort\." and the icon "search" run into each other by 150 px\./, /Move one of them 190 px away \(moves\/s01\.place with op\), or let the icon be only a ground: k\.alpha\(its colour, 0\.15\) \(scenes\/s01\.js\)\.$/);
+      only(behind([300, 350, 500, 550], {}, { role: 'note' }).hints, /the icon "search"/); assert.deepEqual([behind([300, 350, 500, 550], { o: 0.5 }), behind([300, 350, 500, 550], {}, { role: 'label' }), behind([300, 350, 500, 550], { settled: false }), behind([910, 400, 1010, 500])], [none, none, none, none]);
+      assert.deepEqual(behind([870, 380, 990, 500]), none, 'an icon may stand close to a word'); assert.deepEqual(behind([700, 420, 820, 540], {}, { text: 'Alles an einem\nOrt.', box: [100, 300, 900, 500] }), none, 'beside a short row is room for it');
     });
     it('beside a turned card its own edge counts, and not the box around it', () => {
       const near = (y: number) => both({ texts: [text('Neu', { box: [100, y - 100, 500, y], move: 's01.place' })], things: [turned(-8, [190, 512, 1010, 2288])] });          // over the end of the word its edge is at y 517, and the box around it begins at y 464
-      assert.deepEqual(near(489), { red: [], hints: [] }); only(near(505).hints, /only 10 px between "Neu" and "Bildschirm"/); only(near(512).red, /only 4 px between/, /20 px away/); only(near(530).red, /run into each other by 12 px/); assert.deepEqual(near(570), { red: [], hints: [] });
+      assert.deepEqual(near(489), { red: [], hints: [] }); only(near(505).hints, /only 10 px between "Neu" and "Bildschirm"/); only(near(512).red, /only 4 px between/, /36 px away/); only(near(530).red, /run into each other by 12 px/); assert.deepEqual(near(570), { red: [], hints: [] });
       assert.deepEqual(both({ texts: [text('Neu', { box: [300, 700, 700, 800] })], things: [{ ...turned(-8, [190, 512, 1010, 2288]), id: 'pump', kind: 'picture' }] }), { red: [], hints: [] }, 'and it may lie on a product');
     });
     it('two texts on one card', () => {
       const on = (y: number, other: SeenThing['box'] = [0, 0, 1080, 900], o: Partial<SeenText> = {}) => both({ texts: [text('Alles an einem Ort.', { box: BOX, card: [0, 0, 1080, 900] }), text('Welche Frist gilt?', { box: [100, 500 + y, 700, 560 + y], role: 'note', card: other, ...o })], things: [card([0, 0, 1080, 900])] });
-      only(on(3).red, /only 3 px between "Alles an einem Ort\." and "Welche Frist gilt\?"/, /21 px away/); only(on(15).hints, /15 px/); assert.deepEqual(on(24), { red: [], hints: [] });
+      only(on(3).red, /only 3 px between "Alles an einem Ort\." and "Welche Frist gilt\?"/, /37 px away/); only(on(15).hints, /15 px/); assert.deepEqual(on(24), { red: [], hints: [] });
       assert.deepEqual(on(3, [0, 503, 1080, 900]), { red: [], hints: [] }, 'on two cards one may lie behind the other'); assert.deepEqual(on(3, undefined, { role: 'label' }), { red: [], hints: [] });
       const tilted = (words: string, y: number) => text(words, { box: [100, y, 700, y + 140], size: 60, role: words === 'Halle' ? 'headline' : 'note', card: [0, 0, 1080, 900] }); assert.deepEqual(both({ texts: [tilted('Halle', 300), tilted('Presse', 435)], things: [card([0, 0, 1080, 900])] }), { red: [], hints: [] }, 'the box around a turned line says too little');
     });
@@ -708,7 +905,7 @@ describe('checks: the rules in detail', () => {
     const rest = [mo(3.4, 3.9), mo(4.4, 4.9), mo(5.2, 5.6)];
     it('a movement that nobody can see is not news', () => {
       fine(pace(quiet, moving([mo(0.5, 1), mo(1.9, 2.4), ...rest])));
-      names({ items: gather(pace(quiet, moving([mo(0.5, 1), mo(1.9, 2.4, 0), ...rest])).items) }, /1\.0 to 3\.0 s/, /2\.0 s/, /At 1\.9 s "Verträge" begins, but nobody can see a change\./, /Look there first: it is covered, cut off at the edge of its card/, /npx studio look mini --at 2\.2\)/, /Otherwise: /);
+      names({ items: gather(pace(quiet, moving([mo(0.5, 1), mo(1.9, 2.4, 0), ...rest])).items) }, /1\.0 to 3\.0 s/, /2\.0 s/, /At 1\.9 s "Verträge" begins, but nobody can see a change\./, /Look there first: it is not drawn yet, covered, cut off at the edge of its card, or has the colour of its ground/, /npx studio look mini --at 2\.2\)/, /Otherwise: /);
       names({ items: gather(pace(quiet, moving([mo(0.5, 1), mo(1.9, 2.4, 0), { id: 'pr', a: 2.5, b: 2.8, steady: false, change: 0 }, ...rest])).items) }, /At 1\.9 s "Verträge" and at 2\.5 s a movement begin, but nobody/);
       assert.doesNotMatch(item(pace(quiet, moving([mo(0.5, 1), ...rest]))).text, /nobody/);
     });
@@ -743,6 +940,7 @@ describe('checks: the rules in detail', () => {
     it('typing and turning count as long as they run', () => {
       const typing = look(quiet, t => (between(t, 0.5, 2.8) ? { news: [{ id: 'typed question', a: t, b: t, steady: true }], change: Math.round(t * 10) % 2 ? 0.0006 : 0 } : { news: rest, change: rest.some(n => t > n.a && t < n.b + 0.05) ? 0.05 : 0 }));
       fine(pace(quiet, typing));
+      const slow = (rate: number) => pace(quiet, typing.map(s => ({ ...s, texts: between(s.t, 0.5, 2.8) ? [text('Wo steht das?'.slice(0, 1 + Math.floor(s.t * rate)), { id: 'question', role: 'ui', box: [100, 400, 160 + 40 * Math.floor(s.t * rate), 460] })] : [], news: s.news.map(n => ({ ...n, ...(n.steady ? { rate } : {}) })) }))); fine(slow(5)); names({ items: gather(slow(4).items) }, /^0\.0 to 3\.0 s: nothing new for 3\.0 s/, /is typed \(k\.typed, from 5 letters a second on\)/);
     });
     it('marked reading time does not count, neither in the middle nor at the end', () => {
       const film = (from: number, to: number): Film => ({ ...quiet, holds: [{ id: 's01.read', from, to }] }), one = [mo(0.5, 1), ...rest];
@@ -767,12 +965,57 @@ describe('checks: the rules in detail', () => {
     });
     it('a movement that begins before its scene is there from the first picture of the scene on', () => {
       const film = { ...quiet, scenes: [{ ...quiet.scenes[0]!, to: 2.5 }, { ...quiet.scenes[1]!, from: 2.5 }] };
-      names({ items: gather(pace(film, moving([mo(0.5, 1), mo(2.1, 2.6, undefined, 's02.field'), mo(3.4, 3.9), mo(4.4, 4.9)], film).map(s => (s.t < 2.5 ? { ...s, news: s.news.filter(n => n.id !== 's02.field'), change: s.t < 1.1 ? s.change : 0 } : s))).items) }, /1\.0 to 2\.5 s/, /1\.5 s until the change to "die Frage"/);
+      const x = names({ items: gather(pace(film, moving([mo(0.5, 1), mo(2.1, 2.6, undefined, 's02.field'), mo(3.4, 3.9), mo(4.4, 4.9)], film).map(s => (s.t < 2.5 ? { ...s, news: s.news.filter(n => n.id !== 's02.field'), change: s.t < 1.1 ? s.change : 0 } : s))).items) }, /1\.0 to 2\.5 s/, /1\.5 s until the change to "die Frage"/);
+      assert.doesNotMatch(x.text + x.fix, /nobody|Look there/, 'before the change nobody is meant to see it');
     });
     it('the last picture may stand for three seconds', () => {
       const one = { ...quiet, scenes: [{ ...quiet.scenes[0]!, to: 6 }] }, film = (last: number) => pace(one, moving([mo(0.5, 1), mo(1.8, last)], one));
       fine(film(3)); names({ items: gather(film(2.9).items) }, /2\.9 to 6\.0 s/, /last picture/, /3\.1 s/, /at most 3 s/, /0\.1 s later/);
     });
+  });
+
+  describe('blank', () => {
+    const one = thing('s01.contracts', { kind: 'card', move: 's01.contracts' }), said = (at: (t: number) => Partial<Seen>, film = mini) => gather(blank(film, look(film, at), 'tall').items);
+    /** Empty in every picture from `a` on, up to the first one at `b` that shows something again. */
+    const hole = (a: number, b: number, o: Partial<Seen> = {}, more: Partial<SeenThing> = {}) => said(t => (t > a - 0.01 && t < b - 0.01 ? o : { things: [{ ...one, ...more }] }));
+    it('for half a second nothing may be there, not longer', () => {
+      assert.deepEqual(hole(3, 3.5), []);
+      only(hole(3, 3.6), /^3\.0 to 3\.6 s: in "die Frage" the picture is empty for 0\.6 s, without any photo, card or text\. At most 0\.5 s are allowed\. Draw "Verträge" 0\.1 s earlier in scenes\/s02\.js: .* What a scene draws itself with k\.ctx, k\.fill or k\.glow counts only while it changes the picture\.$/);
+      only(hole(3, 4.1, {}, { move: undefined }), /for 1\.1 s/, /Let what comes next start 0\.6 s earlier \(scenes\/s02\.js\)/); assert.equal(hole(1, 1.6).length + hole(4, 4.6).length, 2, 'in every scene');
+      only(hole(2.6, 3.4), /^2\.6 to 3\.4 s: in "der Ort" and "die Frage" the picture is empty/);
+    });
+    it('an earlier start helps only as long as the scene draws what moves', () => {
+      const runs = (at: number, b = 3.8) => said(t => (t > 2.99 && t < b - 0.01 ? {} : { things: [one] }), begins('s01.contracts', at));
+      only(runs(2.5), /Draw "Verträge" 0\.3 s earlier in scenes\/s02\.js: its movement has begun at 2\.5 s, but the scene shows it only from 3\.8 s on\./); only(runs(3.1), /Draw "Verträge" 0\.3 s earlier/); only(runs(3.7), /Let "Verträge" start 0\.3 s earlier \(moves\/s01\.contracts with op\)/);
+    });
+    it('at the end of the film too, and the beginning is said by check 1', () => {
+      only(hole(5.4, 9), /^5\.4 to 6\.0 s: in "die Frage"/, /Let something stay in the picture up to the end \(scenes\/s02\.js\), or let the film end 0\.6 s earlier\./); assert.deepEqual(hole(5.5, 9), []);
+      assert.deepEqual(hole(0, 2), []); assert.deepEqual(said(() => ({})), []);
+    });
+    it('something is there if one sees it, no matter what it is', () => {
+      const long = (o: Partial<Seen>) => hole(1, 2.5, o).length, title = text('Alles an einem Ort.'), frame: SeenFrame = { box: [100, 500, 900, 800], line: 8, card: null, o: 1, settled: true, after: 0 };
+      assert.deepEqual([{ texts: [title] }, { frames: [frame] }, { things: [thing('page', { box: [100, 100, 192, 192] })] }, { change: 0.001 }].map(long), [0, 0, 0, 0], 'a scene may draw past the kit');
+      assert.deepEqual([{ texts: [{ ...title, o: 0.5 }] }, { texts: [{ ...title, contrast: 0.09 }] }, { texts: [{ ...title, lost: 0.5 }] }, { frames: [{ ...frame, o: 0.5 }] }, { things: [thing('page', { box: [100, 100, 190, 190] })] }, { change: 0.0009 }].map(long), [1, 1, 1, 1, 1, 1]);
+      assert.deepEqual([[thing('ground', { kind: 'card', box: [0, 0, 1080, 1920] })], [one, thing('ground', { kind: 'card', box: [0, 0, 1080, 1920] })], [thing('screen', { lost: 1 })]].map(things => long({ things })), [1, 1, 1], 'a card over everything is only a colour, also if something lies under it');
+    });
+    it('what runs through the film at the edge does not fill a picture', () => {
+      /** The picture of the second scene comes only at second 4. Until then this stands there, and that in the first scene. */
+      const only4 = (there: Partial<Seen>, before = there) => said(t => { const x = t < 2.99 ? before : there; return { ...x, things: [...(x.things ?? []), ...(t > 2.99 && t < 3.99 ? [] : [one])] }; }, begins('s01.contracts', 3.9)), [sign] = along.things as [SeenThing], [name, note] = along.texts as [SeenText, SeenText];
+      only(only4(along), /^3\.0 to 4\.0 s: in "die Frage" the picture is empty for 1\.0 s, without any photo, card or text\. At most 0\.5 s are allowed\. The logo, "Wissensdatenbank" and "Beispieldaten" alone do not fill a picture\. Let "Verträge" start 0\.5 s earlier/);
+      only(only4({ texts: [note] }, {}), /"Beispieldaten" alone does not fill a picture\./); assert.equal(only4({ texts: [name] }).length, 1); assert.doesNotMatch(hole(3, 4.1)[0]!.text, /alone/);
+      const at = (box: Box) => ({ things: [{ ...sign, box }] }), free = (what: string, there: Partial<Seen>, before?: Partial<Seen>) => assert.deepEqual(only4(there, before), [], what);
+      only(hole(3, 4.1, { things: [one, card([0, 0, 1080, 1920])] }), /the picture is empty for 1\.1 s/, /Let what lies on "Verträge" go 0\.6 s earlier \(scenes\/s02\.js\)\./);
+      free('the logo alone in one scene is its picture', at([98, 278, 407, 374]), {}); free('it stands at another place there', at([98, 278, 407, 374]), at([98, 290, 407, 386])); free('it is large', at([300, 500, 780, 640])); assert.equal(only4(at([98, 278, 407, 374]), at([98, 285, 407, 381])).length, 1);
+      for (const before of [{}, at([98, 290, 162, 354])]) only(only4({ things: [sign] }, before), /the picture is empty for 1\.0 s.* The logo alone does not fill a picture\./);          // only its sign, wherever that stands
+      for (const role of ['headline', 'cta', 'ui', 'caption'] as const) free(role, { texts: [{ ...name, role }] }); free('a small part of the product', { things: [thing('page', { box: [100, 700, 400, 800] })] }); free('an icon', { things: [thing('icon mail', { kind: 'icon', box: [490, 900, 590, 1000] })] });
+    });
+  });
+
+  it('a large card on which nothing stands, as if its photo had been forgotten, is a hint', () => {
+    const empty = (upper: number, lower: number, o: Partial<SeenThing> = {}, to = 3) => gather(faults(mini, look(mini, t => ({ things: between(t, 1, to) ? [card([100, 600, 980, 1600], { empty: [upper, lower], ...o })] : [] })), 'tall').hints);
+    only(empty(1000, 1000), /^1\.0 to 2\.9 s: a card is empty, nothing stands on it\./, /Put on it what it is there for, or take it away \(scenes\/s01\.js\)\. If its photo is there, the crop shows a part of it without anything: k\.crop\('the photo', 'the words that matter', width, height\)\.$/);
+    only(empty(250, 600), /a card is empty, hardly anything stands on it/); assert.deepEqual(empty(250, 590), []); only(empty(0, 790, { box: [100, 1000, 980, 2400], move: 's01.screen' }), /"Bildschirm" is empty/);          // of the last one 920 px are in the picture
+    assert.deepEqual(empty(1000, 1000, {}, 2), [], 'for a second it may wait for what comes onto it'); for (const o of [{ settled: false }, { o: 0.5 }, { box: [100, 600, 500, 900] }, { kind: 'picture' }] as Partial<SeenThing>[]) assert.deepEqual(empty(1000, 1000, o), []);
   });
 
   describe('life', () => {
@@ -793,11 +1036,23 @@ describe('checks: the rules in detail', () => {
       names({ items: x }, /^Nothing moves at all for 4\.\d s of 9\.0 s \(4\d %\), at most a third is allowed\. Reading times count too\. The longest pieces: 7\.5 to 9\.0 s, 0\.5 to 1\.9 s and 2\.6 to 4\.0 s\./, /scenes\/s02\.js/);
       fine(at(creep(0.2, [0.5, 1.9], [7.5, 9])));
     });
-    it('a tenth of a pixel in a tenth of a second is life, and so is all that changes the picture or is typed', () => {
-      fine(at(creep(0.11))); assert.equal(at(creep(0.09)).items.length, 2, 'one piece and the whole'); const calm = creep(0);
+    it('two pixels in a second are life, and so is all that changes the picture or is typed', () => {
+      fine(at(creep(0.2))); assert.equal(at(creep(0.19)).items.length, 2, 'one piece and the whole'); const calm = creep(0);
       fine(at(calm.map(s => ({ ...s, change: 0.0005 })))); assert.equal(at(calm.map(s => ({ ...s, change: 0.0004 }))).items.length, 2); const typed = (much: (i: number) => number) => at(calm.map((s, i) => ({ ...s, change: much(i), news: [{ id: 'typed question', a: s.t, b: s.t, steady: true }] })));
       fine(typed(i => (i % 5 ? 0 : 0.0001))); assert.equal(typed(() => 0).items.length, 2, 'a line in the colour of its ground, or one that something covers'); assert.equal(typed(i => (i % 9 ? 0 : 0.0001)).items.length, 1, 'a letter in a second is hardly any life');
       fine(at(look(long, t => ({ texts: [text('Alles', { box: [100, 400 + t * 2, 900, 500 + t * 2] })] })))); fine(at(look(long, t => ({ things: [thing('page', { whole: box(3 * t) })] })))); fine(at(look(long, t => ({ things: [thing('page', { o: 0.7 + 0.03 * (Math.round(t * 10) % 2) })] }))));
+    });
+    it('a zoom that nobody can see is a still picture', () => {
+      // 1 % in ten seconds, and 3 % in two and a half as in the first film
+      const zoom = (by: number, w: number, h: number, o: (z: number) => Partial<SeenThing> = () => ({})) => at(look(long, t => { const z = 1 + by * t, grown = ([a, b]: [number, number]): Box => [540 - a / 2 * z, 960 - b / 2 * z, 540 + a / 2 * z, 960 + b / 2 * z]; return { things: [thing('s01.screen', { kind: 'card', move: 's01.screen', box: grown([w, h]), ...o(z) })] }; }));
+      assert.equal(zoom(0.001, 950, 1400).items.length, 2); fine(zoom(0.012, 950, 1400)); names({ items: gather(zoom(0.001, 950, 1400).items) }, /^0\.0 to 4\.5 s: nothing moves for 4\.5 s, .* What moves there moves by less than 2 px a second, and nobody sees that\./); assert.doesNotMatch(red(creep(0.2, [1, 3]))[0]!.text, /less than/);
+      const photo = (by: number) => zoom(by, 5000, 9000, z => ({ kind: 'picture', box: [0, 0, 1080, 1920], whole: [540 - 2500 * z, 960 - 4500 * z, 540 + 2500 * z, 960 + 4500 * z] })); assert.equal(photo(0.001).items.length, 2, 'its edges move by 4.5 px a second, but far outside of the picture'); fine(photo(0.0025));
+      assert.equal(zoom(0.0035, 3000, 1000).items.length, 2, 'only its upper and its lower edge can be seen'); fine(zoom(0.0045, 3000, 1000));
+    });
+    it('typing is life only while enough letters come', () => {
+      const calm = creep(0), typed = (rate: number | undefined, much: (i: number) => number = i => (i % 2 ? 0.0025 : 0)) => at(calm.map((s, i) => ({ ...s, change: much(i), news: [{ id: 'typed question', a: 0, b: 9, steady: true, ...(rate === undefined ? {} : { rate }) }] })));
+      fine(typed(5)); fine(typed(undefined)); assert.equal(typed(4.9).items.length, 2); names({ items: gather(typed(4.94).items) }, /^0\.0 to 4\.5 s: nothing moves for 4\.5 s, .* A line is typed there, but only 4\.9 letters a second, from 5 on it counts\./);
+      fine(typed(4.9, () => 0.003)); assert.equal(typed(4.9, () => 0.0029).items.length, 2, 'one letter after the other'); fine(at(creep(0.2).map(s => ({ ...s, news: [{ id: 'typed question', a: 0, b: 9, steady: true, rate: 1 }] }))));          // something else moves
     });
     it('what nobody can see does not live', () => {
       const move = (o: (t: number) => Partial<SeenThing>, ...over: SeenThing[]) => at(look(long, t => ({ things: [thing('s01.screen', { kind: 'card', box: box(2 * t), ...o(t) }), ...over] }))).items.length;
@@ -812,7 +1067,7 @@ describe('checks: the rules in detail', () => {
   describe('ending', () => {
     const close = (o: Partial<SeenText> = {}): SeenText => text('Termin buchen', { id: 'close', role: 'cta', move: 's02.ask', ...o }), url = () => text(mini.brand.texts.url!, { id: 'brand.url', role: 'label', box: [100, 700, 700, 760] });
     /** Both are there from these seconds on, until the end at second 6. */
-    const from = (a: number, b: number, more: (t: number) => Partial<SeenText> = () => ({})) => ending(mini, look(mini, t => ({ texts: [...(t > a - 1e-6 ? [close(more(t))] : []), ...(t > b - 1e-6 ? [url()] : [])] })));
+    const from = (a: number, b: number, more: (t: number) => Partial<SeenText> = () => ({})) => ending(begins('s02.ask', a), look(mini, t => ({ texts: [...(t > a - 1e-6 ? [close(more(t))] : []), ...(t > b - 1e-6 ? [url()] : [])] })));
     it('the button and the address rest for two seconds', () => {
       fine(from(4, 4)); assert.equal(from(4, 3.5).found, 'button and address rest for 2.0 s at the end');
       const x = gather(from(4.6, 4.7).items); assert.equal(x.length, 2);
@@ -820,7 +1075,7 @@ describe('checks: the rules in detail', () => {
     });
     it('while it still arrives it does not rest, but a press of the button does not wake it up', () => {
       assert.equal(from(3.5, 3, t => ({ settled: t > 4.45 })).items.length, 1); fine(from(3.5, 3, t => ({ settled: t > 3.95 && !(t > 4.95 && t < 5.25), box: t > 4.95 && t < 5.25 ? [105, 402, 895, 498] : BOX })));
-      names(from(3, 3, () => ({ o: 0.4 })), /"Termin buchen" never rests in the last scene/); fine(from(3, 3, t => ({ settled: false, box: [100 - 20 * (t - 3), 400, 900 + 20 * (t - 3), 500] })));          // a slow approach all the time is as good as rest
+      names(from(3, 3, () => ({ o: 0.4 })), /"Termin buchen" never rests in the last scene/, /Let it rest for 2 s with full opacity/); names(from(3, 3, () => ({ contrast: 0 })), /never rests in the last scene/, /Nobody can see it where it rests, so more time does not help: give it another colour than what is behind it \(scenes\/s02\.js\)/); fine(from(3, 3, t => ({ settled: false, box: [100 - 20 * (t - 3), 400, 900 + 20 * (t - 3), 500] })));          // a slow approach all the time is as good as rest
     });
     it('an address inside of a text counts, and a film without both has nothing to say', () => {
       const other = (words: string) => ending(mini, look(mini, t => ({ texts: t > 4.95 ? [text(words, { role: 'headline' })] : [] }))); names(other('Mehr auf MusterMarke.example/kontakt'), /rests for only 1\.0 s/); fine(other('Alles an einem Ort.')); assert.equal(other('Alles').found, '');
@@ -838,7 +1093,13 @@ describe('checks: the rules in detail', () => {
     });
     it('only half visible or fast does not count, slowly gliding does', () => {
       const gliding = (speed: number) => shown(long, 0, 3, t => ({ settled: false, box: [100 + speed * t, 400, 900 + speed * t, 500] }));
-      names(shown(long, 0, 3, () => ({ o: 0.5 })), /30 characters/, /never clear and still/); names(gliding(400), /30 characters/, /never clear and still/); fine(gliding(200));
+      names(shown(long, 0, 3, () => ({ o: 0.5 })), /30 characters/, /never clear and still/); names(gliding(400), /30 characters/, /never clear and still/, /Let it rest for 2\.1 s with full opacity/); fine(gliding(200));
+    });
+    it('more time does not help a text that nobody can see where it rests', () => {
+      const why = (o: Partial<SeenText>) => names({ items: gather(shown(long, 0, 3, () => o).items) }, /never clear and still/).fix;
+      assert.equal(why({ contrast: 0.02 }), 'Nobody can see it where it rests, so more time does not help: give it another colour than what is behind it (scenes/s01.js).'); assert.match(why({ lost: 0.6, contrast: 0 }), /more time does not help: draw it after what lies on it, or keep the two apart \(scenes\/s01\.js\)/);
+      assert.match(why({ card: [90, 600, 1000, 1200], box: [100, 300, 900, 400] }), /more time does not help: bring it into its card, whose edge cuts it off \(scenes\/s01\.js\)/); assert.match(why({ o: 0.5 }), /^Let it rest for 2\.1 s with full opacity \(scenes\/s01\.js\)\.$/);
+      const under = (from: number, to = 3) => names({ items: gather(shown(long, 0, to, t => (t > from - 0.01 ? { lost: 0.9 } : {})).items) }, /can be read for 1\.5 s/).fix; assert.match(under(1.5), /^Let what lies on it come 0\.6 s later \(scenes\/s01\.js\), or shorten it to 20 characters/); assert.match(under(9, 1.5), /^Let it stay 0\.6 s longer/);
     });
     it('a text beyond the edge of its card cannot be read', () => {
       const card: SeenText['card'] = [90, 600, 1000, 1200], up = (t: number, o = 0) => ({ card, box: [100, 700 - o - 200 * t, 900, 800 - o - 200 * t] as SeenText['box'] });
@@ -848,12 +1109,20 @@ describe('checks: the rules in detail', () => {
       fine(shown('Handbücher', 1, 1.6)); fine(shown('Ja', 1, 1.5));
       const x = names({ items: gather(shown('Handbücher', 1, 1.4).items) }, /0\.4 s, its 10 characters need 0\.6 s/, /stay 0\.2 s longer/); assert.doesNotMatch(x.fix, /shorten/);
       names(shown('Wartungsvertrag', 1, 1.6), /15 characters need 1\.2 s/); names(shown('Auf Papier', 1, 1.6), /10 characters need 0\.9 s/);
+      for (const word of ['„Durchsuchbar.“', 'Durchsuchbar!!!', 'CNC-Maschinen…']) fine(shown(word, 1, 1.6)); names(shown('Wartungsteile', 1, 1.6), /13 characters need 1\.1 s/); names(shown('„Wartungsteile.“', 1, 1.6), /13 characters need 1\.1 s/);          // twelve letters, whatever stands around them
     });
     it('counts what a person counts', () => {
       assert.equal(shown('Ja', 1, 2).found, '1 text, long enough'); assert.equal(read(mini, look(mini, () => ({}))).found, 'no headline');
       names(shown('Fertig \u{1F389}\u{1F389}\u{1F389}\u{1F389}', 1, 1.5), /11 characters/);
     });
     it('labels and texts of the program are not headlines', () => { fine(shown(long, 0, 0.3, () => ({ role: 'label' }))); fine(shown(long, 0, 0.3, () => ({ role: 'ui' }))); fine(shown(long, 0, 0.3, () => ({ role: 'caption' }))); });
+    it('takes the time from the scene beside it if another text stands there until then', () => {
+      // The first text goes at 1.5 s, the second comes at the same place and has only the rest of the scene.
+      const after = (words: string, box: SeenText['box'], film = mini, from = 1.5, to = 3) => { const start = from === 1.5 ? 0 : 3; return gather(read(film, look(film, t => ({ texts: [...(between(t, start, from) ? [text('Auf Papier.')] : []), ...(between(t, from, to) ? [text(words, { box })] : [])] }))).items); };
+      const [x, ...more] = after(long, BOX); assert.deepEqual(more, []); assert.match(x!.text, /can be read for 1\.5 s/); assert.match(x!.fix, /^Do not let it start earlier, because another text stands there until then\. Let "[^"]+" end 1 s later and take that from the scene after it \(scenes\/s01\/to and scenes\/s02\/from with op\), or shorten it to 20 characters/);
+      assert.match(after(long, [BOX[0], BOX[1] + 400, BOX[2], BOX[3] + 400])[0]!.fix, /^Let it start 0\.6 s earlier/, 'beside it there is room');
+      assert.match(after(long, BOX, mini, 4.5, 6)[0]!.fix, /end 1 s later, and the film as well \(scenes\/s02\/to and duration with op\)/);
+    });
     it('says to stay longer if the scene goes on, and to start earlier if it ends', () => {
       assert.match(item(shown(long, 0.5, 1.7)).fix, /stay 0\.9 s longer/); assert.match(item(shown(long, 4.5, 6)).fix, /start 0\.6 s earlier/);
     });
@@ -866,6 +1135,10 @@ describe('checks: the rules in detail', () => {
       fine(paint(t => ({ texts: [text('Wächst', t < 0.3 ? { settled: false, size: 20 + 200 * t, box: [500 - 900 * t, 400, 500 + 900 * t, 500] } : { size: 80 })] })));
       names(paint(t => ({ texts: [text('Zieht', { settled: false, size: 50, box: [100 - 20 * t, 400, 900, 500] })] })), /"Zieht"/, /50 px/);
       names(paint(() => ({ texts: [text('Klein', { size: 40 })] })), /"Klein" is 40 px high, at least 56 px are needed\./, /Draw it 1\.40 times as large \(scenes\/s01\.js\)\. If its width w made it so small, make w larger, shorten the text or break its line/);
+    });
+    it('a note is as large as every other text, unless the brand allows it to be smaller', () => {
+      const at = (size: number, role: SeenText['role'] = 'note') => () => ({ texts: [text('Beispieldaten', { role, size })] }), small = { ...mini, brand: { ...mini.brand, rules: { ...mini.brand.rules, minNote: 34 } } }, brand = (n: number, role?: SeenText['role']) => kit(small, look(small, at(n, role)));
+      names(paint(at(40)), /"Beispieldaten" is 40 px high, at least 56 px are needed\./); fine(brand(34)); names(brand(30), /30 px high, at least 34 px are needed\./, /Draw it 1\.14 times as large/); names(brand(40, 'headline'), /at least 56 px are needed/);
     });
     it('a text that is being typed is one text, not one for each letter', () => {
       const whole = 'Wo steht das?', typed = (t: number, o: Partial<SeenText> = {}) => ({ texts: t >= 3 ? [] : [text(whole.slice(0, 1 + Math.floor(t * 10)), { id: 'question', role: 'ui', settled: t > 1.3, box: [100, 400, 200 + Math.min(700, 60 * t * 10), 460], ...o })] });
@@ -921,13 +1194,85 @@ describe('checks: the rules in detail', () => {
       names(free([thing('panel', { kind: 'card', box: [0, 200, 1080, 1900] }), card([150, 440, 600, 1100]), thing('two', { kind: 'card', box: [500, 420, 930, 1100] })]), /Move it 104 px up/);
       fine(free([card([90, 420, 1000, 900])])); names(free([card([90, 430, 1000, 900])]), /half on/);                                     // above its letters a text has some air of its own
       fine(free([card([150, 480, 930, 1100])])); fine(free([card([70, 300, 1000, 900])])); fine(free([card([150, 440, 930, 1100])], { card: [70, 300, 1000, 900] })); fine(free([card([150, 440, 930, 1100], { o: 0.5 })]));
-      fine(free([card([150, 440, 930, 1100])], { role: 'label' }));                                                                      // a badge sits on the edge on purpose
+      fine(free([card([150, 440, 930, 1100])], { role: 'label' })); names(free([card([150, 440, 930, 1100])], { role: 'label', id: 'brand.url' }), /half on/);          // a badge sits on the edge on purpose, the address of the company does not
       fine(free([card([600, 390, 910, 510])])); fine(free([card([150, 440, 930, 1100]), thing('front', { kind: 'card', box: [0, 100, 1080, 1200] })]));          // a marker behind a word, and a card behind another one
       const phone = turned(-8, [190, 512, 1010, 2288]);                                                                                  // its upper edge rises from y 578 at x 70 to y 464 at x 882, and the box around it begins at y 464
       fine(free([phone], { box: [100, 400, 400, 500] })); fine(free([phone], { box: [300, 800, 800, 900] }));                            // in its free corner, and as a whole on it
       names(free([phone], { box: [100, 480, 500, 690] }), /lies half on "Bildschirm", on 400 x 173 px/, /Move it 197 px up/); names(free([phone], { box: [65, 1000, 400, 1100] }), /on 270 x 100 px/, /Move "Bildschirm" 294 px to the right/);
       fine(free([card([0, 1200, 1080, 1800]), card([150, 440, 930, 1100])]));                                                             // the same card once more, under a lens
-      fine(reel(look(mini, t => ({ things: [card([150, 440 - 300 * t, 930, 1100 - 300 * t], { settled: false })], texts: [text('Alles an einem Ort.')] })), { ...mini, lines: [] }));
+    });
+    it('in the first picture of a scene a card that still moves counts as well', () => {
+      const passes = (at: (t: number) => number, o: Partial<SeenThing> = {}, more: Partial<SeenText> = {}) => silent(look(mini, t => ({ things: [thing('s01.screen', { kind: 'card', move: 's01.screen', box: [150, at(t), 930, at(t) + 660], settled: false, ...o })], texts: [text('Alles an einem Ort.', { move: 's01.place', ...more })] })));
+      fine(passes(t => 1600 - 300 * t)); fine(passes(t => (t < 3 ? 1100 : 440 - 300 * (t - 3)), { o: 0.8 })); fine(passes(t => (t < 3 ? 1100 : 1100 - 900 * (t - 3))));          // it goes over the words only later
+      only(gather(passes(t => (t < 3 ? 1100 : 440 - 300 * (t - 3))).items), /^3\.0 s: "Alles an einem Ort\." lies half on "Bildschirm", on 750 x 60 px: the card covers the words, or its edge runs through them\./, /This is the first picture of the scene\. Let "Bildschirm" begin beside the text \(moves\/s01\.screen with op\), or let the text come once it has gone past \(moves\/s01\.place with op\)\.$/);
+      only(gather(passes(t => 440 - 300 * t).items), /^0\.0 s: /, /first picture of the scene/);
+      const long = gather(passes(t => 440 - 300 * t, {}, { lost: 0.4 }).items.filter(f => f.at! < 3)); assert.equal(long.length, 2, 'what is said about one picture is not everything');
+      names({ items: long }, /^0\.0 s: .* lies half on "Bildschirm"/, /first picture/); names({ items: long }, /^0\.0 to 2\.9 s: 40 % of "Alles an einem Ort\." cannot be seen/, /let the text come later/);
+    });
+    it('a headline, a button and a note need a contrast of 3 to 1', () => {
+      const blue = ['#0a1020', '#1450e5', '#5c8dff'], pale = (ratio: number | undefined, o: Partial<SeenText> = {}, colors = blue, from = 0, to = 9) => silent(look(mini, t => ({ colors, texts: between(t, from, to) ? [text('Alles an einem Ort.', { contrast: 0.29, ...(ratio ? { ratio } : {}), ...o })] : [] })));
+      fine(pale(3)); fine(pale(undefined));
+      only(gather(pale(2.03).items), /^0\.0 to 5\.9 s: "Alles an einem Ort\." is hard to read: k\.color\.accent \(#1450e5\) and k\.color\.accent2 \(#5c8dff\) differ only by 2\.0 to 1, at least 3 to 1 are needed\./, /Give the text k\.color\.onAccent, which differs from both by at least 3\.1 to 1 \(scenes\/s01\.js\)\.$/); assert.match(pale(2.03).found, /1 text hard to read/);
+      assert.match(item(pale(2.96)).text, /only by 2\.9 to 1/); for (const role of ['cta', 'note'] as const) assert.equal(gather(pale(2, { role }).items).length, 1, role);
+      only(gather(pale(1.34, { contrast: 0.12 }, ['#ffffff', '#f5f7fa', '#d9dfe8']).items), /"Alles an einem Ort\." is hard to read: k\.color\.card \(#ffffff\) and border \(#d9dfe8\) differ only by 1\.3 to 1/, /Give the text k\.color\.ink, which/);
+      only(gather(pale(2.77, { o: 0.6 }, ['#f5f7fa', '#1450e5']).items), /^.*: "Alles an einem Ort\." is hard to read: k\.color\.paper \(#f5f7fa\) and k\.color\.accent \(#1450e5\), with 60 % opacity, differ only by 2\.7 to 1/, /Draw it with full opacity \(o: 1\), then it is 5\.\d to 1/);
+      only(gather(pale(1.8, {}, ['#0a1020', '#888888']).items), /is hard to read: it differs from what lies behind it only by 1\.8 to 1, at least 3 to 1 are needed\./, /Take k\.color\.ink on a light ground, k\.color\.onNight on a dark one, or put a card under the text \(scenes\/s01\.js\)\.$/);
+      fine(pale(2, {}, blue, 1, 1.25)); assert.equal(gather(pale(2, {}, blue, 1, 1.35).items).length, 1, 'four pictures');
+      fine(silent(look(mini, t => ({ colors: blue, texts: between(t, 1, 2.45) ? [text('Alles an einem Ort.', { contrast: 0.29, ...(t < 1.95 ? { o: 0.6 + (t - 1) * 0.4, settled: false, ratio: 2 } : { ratio: 6 }) })] : [] }))));          // while it still fades in
+      const back = (first: number) => silent(look(mini, t => ({ colors: blue, texts: [text('Alles an einem Ort.', { contrast: 0.29, ratio: t < first ? 6 : 2 })] }))); assert.deepEqual(back(1.55).items.filter(f => f.at! < 3), [], 'it may step back once people have had the 1.4 s they need for it'); assert.notDeepEqual(back(1.15).items.filter(f => f.at! < 3), []);
+      /** Read for 2 s, and then this lies under it, or did so from the beginning. */
+      const slides = (o: Partial<SeenThing>, before = false) => gather(silent(look(mini, t => ({ colors: [], texts: t < 2.95 ? [text('Alles an einem Ort.', { ratio: t < 1.95 ? 16 : 2.4 })] : [], things: before || t > 1.95 ? [thing('machine', { box: [100, 300, 900, 800], ...o })] : [] }))).items);
+      only(slides({}), /^2\.0 to 2\.9 s: "Alles an einem Ort\." is hard to read: it differs from what lies behind it only by 2\.4 to 1/, /Something has come under it\. Keep the two apart: move one, or let the text go before that\. Or put a card or a shade between them \(scenes\/s01\.js\)\.$/); assert.equal(slides({ kind: 'card' }).length, 1);
+      assert.deepEqual(slides({}, true), [], 'on the same ground it has stepped back itself'); assert.deepEqual(slides({ box: [100, 470, 900, 800] }).length, 1); for (const o of [{ box: [100, 490, 900, 800] }, { o: 0.2 }, { kind: 'icon' }] as Partial<SeenThing>[]) assert.deepEqual(slides(o), [], 'hardly under it');
+      const hint = pale(2, { role: 'label' }); fine(hint); only(gather(hint.hints!), /is hard to read/); for (const role of ['ui', 'caption'] as const) assert.equal(gather(pale(2, { role }).hints!).length, 1, role); assert.equal(pale(2.03).hints, undefined); assert.equal(gather(pale(2, { role: 'label', id: 'brand.url' }).items).length, 1, 'the address');
+    });
+    it('a text that lies half on a card in one scene and under something else in the next one', () => {
+      const x = gather(silent(look(mini, t => ({ things: t < 3 ? [thing('s01.screen', { kind: 'card', box: [150, 440, 930, 1100] })] : [], texts: [text('Alles an einem Ort.', { lost: 0.4 })] }))).items); assert.equal(x.length, 2);
+      names({ items: x }, /^0\.0 to 2\.9 s: "Alles an einem Ort\." lies half on a card/); names({ items: x }, /^3\.0 to 5\.9 s: 40 % of "Alles an einem Ort\." cannot be seen/);
+    });
+    it('a text that lies under something in part, also while it still comes in', () => {
+      const under = (lost: (t: number) => number, o: Partial<SeenText> = {}, things: SeenThing[] = [thing('s01.screen', { move: 's01.screen', box: [100, 440, 340, 1000] })], to = 2.5) => silent(look(mini, t => ({ things, texts: between(t, 1, to - 0.05) ? [text('Alles an einem Ort.', { move: 's01.place', lost: lost(t), ...o })] : [] })));
+      only(gather(under(t => (t < 1.35 ? 0.3 : 0), { settled: false }).items), /^1\.0 to 1\.3 s: 30 % of "Alles an einem Ort\." cannot be seen, because "Bildschirm" lies on it\./, /Keep the two apart: move one, or let the text come later \(moves\/s01\.place with op\)\. If it has to stand on the photo, draw it after it, with a card or a shade between them \(scenes\/s01\.js\)\.$/);
+      assert.match(gather(under(() => 0.3, { card: [80, 380, 920, 520] }).items)[0]!.fix, /^Draw the text after it \(scenes\/s01\.js\), or keep the two apart: move one, or let the text come later/, 'a button comes with its card');
+      fine(under(t => (t < 1.25 ? 0.3 : 0))); fine(under(() => 0.2)); for (const n of [0.21, 0.97]) assert.equal(gather(under(() => n).items).length, 1); fine(under(() => 0.98)); fine(under(() => 0.5, { role: 'label' })); for (const o of [{ role: 'caption' }, { role: 'label', id: 'brand.url' }] as Partial<SeenText>[]) assert.equal(gather(under(() => 0.5, o).items).length, 1);
+      const line = (t: number, speed: number, end = 0) => Math.min(1, Math.max(end, 1 - (t - 1) * speed)), wipe = (t: number, from: number, end = 1) => Math.min(end, Math.max(0, (t - from) * 1.2));
+      fine(under(t => line(t, 1.2))); names({ items: gather(under(t => line(t, 1.2, 0.5)).items) }, /^1\.[45] to 2\.4 s: 50 % of/);          // from behind a card, and one that stays there half way
+      fine(under(t => wipe(t, 1.3))); fine(under(t => wipe(t, 1.9))); names({ items: gather(under(t => wipe(t, 1.3, 0.6)).items) }, /^1\.5 to 2\.4 s: 60 % of/);          // a card wipes it away, until the cut too
+      names({ items: gather(under(t => (t < 1.3 ? 0 : line(t, 0.8))).items) }, /^1\.3 to 1\.9 s: 76 % of/); names({ items: gather(under(t => (t < 1.8 ? wipe(t, 1) : 0)).items) }, /^1\.2 to 1\.7 s: 84 % of/);          // it was free before, or it is free again afterwards
+
+      const who = (...things: SeenThing[]) => gather(under(() => 0.3, { role: 'caption' }, things).items)[0]!.text, side = thing('side', { kind: 'card', box: [660, 300, 900, 900] }), own = thing('panel', { kind: 'card', box: [80, 380, 920, 520] });
+      assert.match(who(own, side), /because a card lies on it/); assert.match(who(), /because something that is drawn later lies on it/); assert.match(gather(under(() => 0.3, {}, []).items)[0]!.fix, /k\.bg, k\.fill, k\.glow and what a scene draws with k\.ctx/);
+      const two = (a: number, b: number) => silent(look(mini, () => ({ texts: [text('Alles', { lost: a }), text('Alles', { lost: b, box: [100, 700, 900, 800] })] }))); fine(two(0.6, 0)); assert.equal(gather(two(0.6, 0.6).items).length, 2, 'one for each scene');          // the second one lies under a lens
+      const both = silent(look(mini, () => ({ texts: [text('Alles an einem Ort.', { box: [100, 400, 900, 500], lost: 0.4 }), text('Per Frage durchsuchbar.', { box: [300, 450, 1000, 550] })] }))); only(gather(both.items), /on each other/);
+    });
+    it('a card that cuts off one letter of a text on another card', () => {
+      const own: SeenThing['box'] = [80, 380, 920, 520], button = card(own, { id: 'button' }), cuts = (...things: SeenThing[]) => (lost: number, o: Partial<SeenText> = {}) => gather(silent(look(mini, t => ({ things, texts: t < 2.95 ? [text('Termin buchen', { role: 'cta', card: own, lost, ...o })] : [] }))).items);
+      const side = (left: number, o: Partial<SeenThing> = {}) => thing('s01.screen', { kind: 'card', move: 's01.screen', box: [left, 300, 1080, 900], ...o });          // the text ends at 900 px and its letters are 100 px high
+      only(cuts(button, side(860))(0.04), /^0\.0 to 2\.9 s: 4 % of "Termin buchen" cannot be seen, because "Bildschirm" lies on it\./, /Draw the text after it \(scenes\/s01\.js\), or keep the two apart/);
+      assert.equal(cuts(button, side(860, { kind: 'picture', id: 'page' }))(0.04).length, 1); assert.deepEqual(cuts(button, side(860))(0.01), [], 'the soft edge of a letter');
+      for (const [what, all] of [['nothing but a pointer lies on it', [button]], ['the window it stands in', [side(0), button]], ['only the air beside its letters', [button, side(880)]], ['a card that one hardly sees yet', [button, side(860, { o: 0.5 })]]] as [string, SeenThing[]][]) assert.deepEqual(cuts(...all)(0.04), [], what);
+      assert.deepEqual(cuts(button, side(860))(0.04, { role: 'label' }), []);
+    });
+    it('what lies under something is not read', () => {
+      const f: Film = { ...mini, lines: [{ id: 'l1', scene: 's01', text: 'Alles', at: 1, dur: 0.5, words: [{ text: 'Alles', a: 1, b: 1.5 }] }] }, says = (lost: number) => reel(look(f, t => ({ texts: t < 3 ? [text('Alles', { role: 'ui', lost })] : [] })), f).items.length; assert.deepEqual([says(0.2), says(0.3)], [0, 1]);
+      const time = (lost: number) => read(mini, look(mini, () => ({ texts: [text('Alles an einem Ort.', { lost })] }))).items.length; assert.deepEqual([time(0.2), time(0.3)], [0, 1]);
+    });
+    it('a text that the film never really shows is a hint, with the reason', () => {
+      const all: Film = { ...mini, texts: { contracts: { text: 'Verträge', role: 'label', fact: 'none' }, 'brand.cta': mini.texts['brand.cta']! } }, never = (o: Partial<SeenText> | null, to = 3, elsewhere: string[] = []) => gather(unshown(all, look(all, t => ({ texts: o && between(t, 1, to - 0.05) ? [text('Verträge', { id: 'contracts', role: 'label', ...o })] : [] })), 'tall', new Set(elsewhere)));
+      assert.deepEqual(never({}), []); assert.deepEqual(never({}, 1.3), [], 'three pictures'); only(never({}, 1.2), /^1\.0 to 1\.1 s: "Verträge" is in the film, but nobody can read it: it is there for 0\.2 s only\./, /Give it at least 0\.6 s \(scenes\/s01\.js\), or take it out \(texts\/contracts with op\)\.$/);
+      for (const [o, why, how] of [[{ box: [-900, 400, -300, 500] }, 'it lies outside of the picture', 'Move it into the picture'], [{ o: 0.55 }, 'at most 55 % of it are opaque', 'Make it fully opaque'], [{ lost: 0.7 }, 'something lies on 70 % of it', 'Draw it after what lies on it'], [{ contrast: 0.05 }, 'it has the colour of what is behind it', 'Give it another colour'], [{ card: [100, 600, 900, 700] }, 'it has scrolled out of its card', 'Scroll the card to it, or make the card larger'], [{ ratio: 1.2 }, 'it differs from what is behind it only by 1.2 to 1', 'Give it another colour']] as [Partial<SeenText>, string, string][]) only(never(o), new RegExp(`"Verträge" is in the film, but nobody can read it: ${why.replace(/\./g, '\\.')}\\.`), new RegExp(`\\. ${how} \\(scenes/s01\\.js\\), or take it out \\(texts/contracts with op\\)\\.$`));
+      assert.equal(never({ ratio: 1.4 }).length, 1); assert.deepEqual(never({ ratio: 1.5 }), [], 'that it is pale is a hint of its own');
+      only(never(null), /^No scene shows the text "Verträge", not even for 0\.1 s\./, /Draw it with k\.type\('contracts', …\), or take it out \(texts\/contracts with op\)\.$/); assert.deepEqual(never(null, 3, ['contracts']), [], 'the page shows it, or the film in the other format');
+      assert.deepEqual(gather(unshown({ ...all, texts: { place: mini.texts.place! } }, look(all, () => ({ texts: [text('Alles an einem Ort.', { id: 'place', o: 0.3 })] })), 'tall', new Set())), [], 'check 4 says that of a headline already');
+    });
+    it('a text that is set like a headline is one, whatever it is called', () => {
+      const f: Film = { ...mini, texts: { ...mini.texts, big: { text: 'Fünfhundert Akten', role: 'label', fact: 'none' } } }, big = (size: number, o: Partial<SeenText> = {}, heads = [120, 100, 90]) => titled(f, look(f, () => ({ texts: [...heads.map((h, i) => text(`Zeile ${i}`, { size: h })), text('Fünfhundert Akten', { id: 'big', role: 'label', size, ...o })] })))[0]!.texts.at(-1)!.role;
+      assert.deepEqual([big(100), big(70), big(69)], ['headline', 'headline', 'label'], 'seven tenths of the middle one of their sizes'); for (const o of [{ role: 'ui' }, { card: [80, 380, 920, 520] }] as Partial<SeenText>[]) assert.deepEqual([big(99.6, o), big(99, o)], ['headline', o.role ?? 'label'], 'words of the program and those on a card of their own may be large'); assert.equal(big(100, { role: 'note' }), 'note', 'a note has the same rules anyway'); assert.equal(big(100, { id: 'brand.url' }), 'label');
+      assert.equal(big(100, { o: 0.4 }), 'label', 'nobody sees it'); assert.equal(big(100, { settled: false }), 'label', 'it only flies by so large'); const least = mini.brand.rules.minText; assert.deepEqual([big(least * 1.5, {}, []), big(least * 1.5 - 1, {}, [])], ['headline', 'label'], 'a film without any headline');
+      const seen = titled(f, look(f, t => ({ texts: [text('Zeile', { size: 100 }), ...(t < 0.5 ? [text('Fünfhundert Akten', { id: 'big', role: 'label', size: 120 })] : [])] }))); names({ items: gather(read(f, seen).items) }, /"Fünfhundert Akten" can be read for 0\.5 s, its 17 characters need 1\.3 s\. It is a label, but so large that people take it for a headline, so it counts as one\./);
+      const says = /"Fünfhundert Akten" is a label, but so large that people take it for a headline, so it counts as one\./, two = (o: Partial<SeenText>, things: SeenThing[] = [], other = 'Zeile') => titled(f, look(f, () => ({ texts: [text(other, { size: 120, box: [65, 400, 500, 490] }), text('Fünfhundert Akten', { id: 'big', role: 'label', size: 135, box: [65, 530, 780, 610], ...o })], things })));
+      names({ items: gather(kit(f, two({})).items) }, /are two lines of one headline, but 120 and 135 px high\./, says); names({ items: gather(faults(f, two({ box: [505, 400, 900, 490] }), 'tall').items) }, /only 5 px between "Zeile" and "Fünfhundert Akten"\./, says);
+      names({ items: gather(faults(f, two({}, [thing('s01.screen', { kind: 'card', box: [65, 615, 900, 1500], move: 's01.screen' })]), 'tall').items) }, /only 5 px between "Fünfhundert Akten" and "Bildschirm"\. It is a label, but so large that/);
     });
     it('who does what the advice says needs no second round', () => {
       const red = (x: SeenText, s: Partial<Seen>) => { const film = { ...mini, lines: [] }, seen = look(film, () => ({ ...s, texts: [x, ...(s.texts ?? [])] })); return [...gather(reel(seen, film).items), ...gather(faults(film, seen, 'tall').items)]; };
@@ -1034,6 +1379,39 @@ describe('checks: the rules in detail', () => {
       names(x, /page\.json/, /oben/, /"Sieben Mal schneller"/, /F8/); names(x, /teil/, /"Ohne Beleg"/, /names no fact/); names(x, /"Falsche Marke"/, /brand\.nichts, which is not in the brand kit/, /brand\.claim/);
       assert.equal(x.items.length, 5);
       writeFileSync(file(r, 'page.json'), '{ "title": '); const broken = at(r); assert.equal(broken.items.length, 3); names({ items: gather(broken.items) }, /^The file page\.json is not valid JSON, line 1/, /Repair it/);
+    });
+
+    it('knows what a number is, in both languages, and what only looks like one', () => {
+      for (const text of ['Ein Klick.', 'Eine Frage, eine Antwort.', 'Einfach. Einmal. Einzigartig.', 'Achten Sie auf die Frist.', 'Achtung, ohne Zweifel.', 'Doppelte Arbeit? Nie mehr doppelt suchen.', 'Halle, Vierkant und Dreieck', 'Das zweite Gespräch', 'B2B, MP4, A4 und CO2', '3D-Druck in 4K, über 5G und mit 2FA', 'Zwei-Faktor-Anmeldung', 'SAP S/4HANA und Microsoft 365', 'Industrie 4.0', 'Windows 11', '1. Fragen\n2. Finden', 'Schritt 2: Finden', 'Welche Frist gilt für Halle 3?', 'An Pumpe 7.', 'What about Hall 3?', '1', '02', 'One click. One place.', 'Someone, often, a second look', 'Think twice.', 'Er lässt nichts außer Acht.', 'Im Jahrhundert der Daten',
+        // A place in a law, the time of a story, the year ahead, a version and the counter of a step are no claims either.
+        '§ 7 Laufzeit und Kündigung', '§ 7 Abs. 2 Satz 1', '§ 623 BGB', 'Artikel 28 DSGVO', 'See section 12 below', 'Montag, 8:12 Uhr.', 'Um 7:58 ruft der Kunde an.', 'Um 8 Uhr klingelt es.', '9:41', 'At 8:30 a.m. the phone rings.', 'Jetzt für 2027 planen', 'Bereit für 2027.', 'Ready for 2027', 'Version 2.0 ist da', '2 von 3', '1/3', 'Schritt 2 von 3', 'Every second counts.', 'Das dritte Mal',
+        'Sie suchen viermal: im Postfach, in den Verträgen, in Handbüchern und in Excel. Und die Antwort, die steht im fünften.', 'Es sind zwei: der Vertrag oder der Anhang', 'Er sucht 3-mal: hier, dort, überall', 'You search three times: in the mailbox, in contracts, and in Excel.']) assert.deepEqual(numbersIn(text), [], text);
+      for (const [text, ...found] of [['500 Kunden.', '500'], ['Über 1.000 Akten, 99,9 % sicher', '1.000', '99,9'], ['24/7 für Sie da', '24/7'], ['In 8:30 Minuten', '8:30'], ['Ab 8:30 Uhr für Sie da', '8:30'], ['Von 8 bis 17 Uhr erreichbar', '8', '17'], ['In zwei Klicks', 'zwei'], ['Acht Klicks', 'Acht'], ['ZWEI KLICKS', 'ZWEI'], ['Zehnmal schneller', 'Zehnmal'], ['Das Zehnfache', 'Zehnfache'], ['Seit siebzehn Jahren', 'siebzehn'], ['Fünfundzwanzig Projekte', 'Fünfundzwanzig'], ['Dreißig Prozent weniger', 'Dreißig Prozent'], ['30 Prozent', '30 Prozent'], ['Tausende Akten', 'Tausende'], ['Eine Million Zeilen', 'Million'], ['5 Millionen Zeilen', '5 Millionen'], ['achthundert\nFälle', 'achthundert'], ['Doppelt so schnell', 'Doppelt so'], ['In der halben Zeit', 'halben Zeit'], ['Die Hälfte der Kosten', 'Hälfte'], ['Halbiert die Suche', 'Halbiert'], ['Die Nummer eins', 'Nummer eins'], ['10x schneller', '10'], ['1 Klick genügt', '1'], ['500K Nutzer', '500'], ['10GB frei', '10'],
+        ['ISO 27001', '27001'], ['Testsieger 2024', '2024'], ['Für 2027 Kunden', '2027'], ['Für 500 Kunden', '500'], ['2 von 3 Betrieben', '2', '3'], ['Die Nr. 1', '1'], ['Jeder zweite Betrieb sucht noch', 'Jeder zweite'], ['In jeder dritten Akte', 'jeder dritten'], ['Every third file', 'Every third'], ['Anderthalb Stunden am Tag', 'Anderthalb'], ['Zweieinhalb Tage', 'Zweieinhalb'], ['Zigtausend Akten', 'Zigtausend'], ['Abertausende Zeilen', 'Abertausende'], ['Millionenfach bewährt', 'Millionenfach'], ['Platz 1.', '1'], ['Seit 1998', '1998'], ['Nur 49', '49'], ['1. Platz', '1'], ['In 3 Klicks', '3'], ['Halle 3 spart 20 %', '3', '20'],
+        // It proves itself only if it counts what follows, and nothing else.
+        ['Sie suchen fünfmal: im Postfach, in Verträgen und in Excel.', 'fünfmal'], ['In drei Schritten: fragen, lesen, fertig.', 'drei'], ['Viermal schneller: im Postfach, in Verträgen, in Handbüchern und in Excel', 'Viermal'], ['Halbiert: die Suche', 'Halbiert'], ['Unsere Kunden: 500', '500'],
+        ['Ten times faster', 'Ten'], ['Twenty-five teams', 'Twenty-five'], ['Two hundred files', 'Two hundred'], ['Hundreds of files', 'Hundreds'], ['Twice as fast', 'Twice as'], ['Half the time', 'Half the'], ['Doubles your sales', 'Doubles your'], ['Tenfold growth', 'Tenfold'], ['Forty percent less', 'Forty percent'], ['The number one', 'number one']]) assert.deepEqual(numbersIn(text!), found, text);
+    });
+    it('a number is a claim: every text but those of the program needs a fact for it', async () => {
+      const has = async (role: 'headline' | 'cta' | 'note' | 'label' | 'ui', de: string, fact = 'none', more: (r: TestRoot) => void = () => {}, seen: Seen[] = look(mini, () => ({}))) => gather(facts(p(await film(r => { script(r, s => { s.texts.push({ id: 'many', role, fact, text: { de, en: 'many' } }); }); more(r); })), mini, seen).items);
+      only(await has('headline', '500\nKunden.'), /^The text "500 Kunden\." holds the number "500", but says that it claims nothing\./, /Write into facts\.md where it comes from, also if it is only an example, and name that fact \(texts\/many\/fact with op\)\. Or say it without a number\.$/);
+      for (const role of ['cta', 'note', 'label'] as const) assert.equal((await has(role, 'In zwei Klicks')).length, 1, role); assert.deepEqual(await has('ui', 'In zwei Klicks'), [], 'the program shows its own numbers');
+      assert.deepEqual(await has('headline', '500 Kunden.', 'F1'), []); assert.deepEqual(await has('headline', 'Ein Klick.'), []); only(await has('headline', '3 Teams, 49 Akten, 2024'), /holds the numbers "3", "49" and "2024", but/);
+      only(await has('headline', 'Ja', 'none', r => script(r, s => { Object.assign(s.lines[1]!, { fact: 'none', text: { de: 'Fünfhundert Kunden.', en: 'Many customers.' } }); })), /^3\.\d s: the line "Fünfhundert Kunden\." holds the number "Fünfhundert"/, /\(lines\/l2\/fact with op\)/);
+      only(await has('ui', '500 Kunden.', 'none', undefined, look(mini, () => ({ texts: [text('500 Kunden.', { id: 'many' })] }))), /^0\.0 s: the text "500 Kunden\." holds/);          // set as large as a headline
+    });
+    it('what the product shows in a photo of the film, the film may say as well', async () => {
+      const has = async (de: string, words: string, o: { product?: boolean; en?: string; shown?: boolean } = {}) => gather(facts(p(await film(r => {
+        script(r, s => { s.texts.push({ id: 'many', role: 'headline', fact: 'none', text: { de, en: o.en ?? 'many' } }); }); change<{ assets: object[] }>(file(r, 'assets', 'assets.json'), a => { a.assets.push({ id: 'page', file: 'screen.png', w: 900, h: 560, source: 'a photo', fact: 'none', product: o.product ?? true, words: [{ text: words, at: [] }] }); });
+      })), { ...mini, lang: o.en ? 'en' : 'de' }, look(mini, () => ({ things: o.shown === false ? [] : [thing('page')] }))).items).length;
+      assert.equal(await has('3 Monate zum Quartalsende.', 'Die Frist beträgt 3 Monate zum Quartalsende.'), 0); assert.equal(await has('Halle 3 steht.', 'Wartungsvertrag Halle 3'), 0); assert.equal(await has('3 Monate zum Quartalsende.', '3 Monate', { en: '3 months to quarter end.' }), 0, 'the photo speaks only one language');
+      assert.equal(await has('3 Kunden.', 'Halle 3, 3 Monate'), 1, 'another three'); assert.equal(await has('500', '500 Kunden'), 1, 'a number alone says nothing'); assert.equal(await has('3 Monate.', '3 Monate', { shown: false }), 1); assert.equal(await has('3 Monate.', '3 Monate', { product: false }), 1, 'only the product shows examples'); assert.equal(await has('3 Monate, 500 Kunden.', '3 Monate'), 1, 'every number needs it');
+    });
+    it('of a picture that somebody put in by hand nobody knows what it says', async () => {
+      const at = async (o: object, shown = true) => gather(facts(p(await film(r => change<{ assets: object[] }>(file(r, 'assets', 'assets.json'), a => { a.assets.push({ id: 'haus', file: 'screen.png', w: 900, h: 560, source: 'made by hand', ...o }); }))), mini, look(mini, t => ({ things: shown && t >= 1.2 ? [thing('haus')] : [] }))).items);
+      only(await at({}), /^1\.2 s: the picture "haus" was put in by hand and names no fact, so nobody knows what it says\./, /Look at it\. Words and numbers in it are claims: write "fact": "F1" beside it in assets\/assets\.json \(several as a list\)\. A picture that says nothing gets "none"\.$/);
+      assert.deepEqual(await at({ fact: 'none' }), []); assert.deepEqual(await at({ fact: ['F1', 'F2'] }), []); assert.deepEqual(await at({}, false), [], 'nobody sees it'); assert.deepEqual(await at({ words: [] }), [], 'shoot has looked for words and found none');
+      only(await at({ fact: 'F9' }), /the picture "haus" names the fact F9, which is not in facts\.md\./, /Add F9 to facts\.md with its source, or correct "fact" in assets\/assets\.json\.$/);
     });
 
     it('the address of the sample brand is none for another brand', async () => {

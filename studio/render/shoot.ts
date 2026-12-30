@@ -1,11 +1,11 @@
 // Photographs the real product. assets/shots.json says which page, how large, what to click, and which part of it.
-import { existsSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { Browser, BrowserContext, ElementHandle, Frame, Locator, Page, Request } from 'playwright-core';
 import { build } from 'vite';
-import type { Asset, Lang, Words } from '../engine/types.ts';
+import type { Asset, Edge, Lang, Words } from '../engine/types.ts';
 import { locked, replaceFiles } from '../project/events.ts';
 import { readJson, toText } from '../project/json.ts';
 import { inside, StudioError, toUrlPath } from '../project/paths.ts';
@@ -18,6 +18,7 @@ import { crop, outdated, type Area } from './sheet.ts';
 export type Step = { click: string } | { type: string; into: string } | { press: string } | { wait: number | string };   // wait: seconds, or until something is there
 export interface Shot {
   id: string; url: string; size: [number, number]; scale: number; select?: string; clip?: [number, number, number, number];         // clip: left, top, width, height in the window
+  around?: string | string[]; width?: number;       // around: words that can be read on the page, the photo shows the smallest box that holds all of them. width: that box is made so wide first, as in a narrower window
   steps?: Step[]; hide?: string[]; product?: boolean; fact?: string | string[];      // hide: what does not appear in the photo. fact: where its words come from
 }
 export interface ShotList { version: 1; build?: { entry: string; out: string }; shots: Shot[] }                          // build: puts a program into one file before its page is opened
@@ -50,20 +51,22 @@ export async function shoot(p: Project, ids: string[] = [], wait = WAIT): Promis
   return locked(p.dir, async () => {                                                  // assets.json is read only now, because others may have entered photos in the meantime
     const file = join(p.dir, 'assets', 'assets.json'), all = existsSync(file) ? readJson<{ version: 1; assets: Asset[] }>(file) : { version: 1 as const, assets: [] }, today = new Date().toLocaleDateString('sv');
     const made = shots.map((shot, i): Asset => {
-      const { frames: _, words: __, ...old } = all.assets.find(a => a.id === shot.id) ?? {} as Partial<Asset>, { part } = taken[i]!;
-      return { ...old, id: shot.id, file: `${shot.id}.png`, w: part[2], h: part[3], source: `${shot.url}, ${today}`, ...(shot.product === undefined ? {} : { product: shot.product }), ...(shot.fact === undefined ? {} : { fact: shot.fact }) };
+      const old = { ...all.assets.find(a => a.id === shot.id) }, { part, round } = taken[i]!; for (const k of ['frames', 'words', 'round', 'product', 'fact'] as const) delete old[k];       // shots.json says what the photo is. What somebody has added in a field of their own stays
+      return { ...old, id: shot.id, file: `${shot.id}.png`, w: part[2], h: part[3], ...(round ? { round } : {}), source: `${shot.url}, ${today}`, ...(shot.product === undefined ? {} : { product: shot.product }), ...(shot.fact === undefined ? {} : { fact: shot.fact }) };
     });
     const assets = [...all.assets.map(a => made.find(m => m.id === a.id) ?? a), ...made.filter(m => !all.assets.some(a => a.id === m.id))];
-    const read = join(p.dir, 'assets', 'words.json'), old = (existsSync(read) && readJson<PhotoWords>(read)?.photos) || {}, photos = Object.fromEntries(assets.flatMap(({ id }) => { const i = shots.findIndex(s => s.id === id), words = i < 0 ? old[id] : taken[i]!.words; return words ? [[id, words]] : []; }));
-    await replaceFiles([...pictures.filter((_, i) => changed[i]).map((x): [string, Buffer] => [x.file, x.png]), [read, toText({ version: 1, photos } satisfies PhotoWords)], [file, toText({ ...all, assets })]]);
-    return made.map((a, i): Taken => { const { words, wide, warn } = taken[i]!, window = shots[i]!.size[0]; return { ...a, words, ...(wide > window ? { cut: { page: wide, window } } : {}), ...(warn ? { warn } : {}) }; });
+    const read = join(p.dir, 'assets', 'words.json'), old = existsSync(read) ? readJson<PhotoWords>(read) : null;
+    const each = <T>(before: Record<string, T> | undefined, now: (t: Photo) => T): Record<string, T> => Object.fromEntries(assets.flatMap(({ id }) => { const i = shots.findIndex(s => s.id === id), v = i < 0 ? before?.[id] : now(taken[i]!); return v ? [[id, v]] : []; }));
+    const photos = each(old?.photos, t => t.words), boxes = each(old?.boxes, t => t.boxes);
+    await replaceFiles([...pictures.filter((_, i) => changed[i]).map((x): [string, Buffer] => [x.file, x.png]), [read, toText({ version: 1, photos, boxes } satisfies PhotoWords)], [file, toText({ ...all, assets })]]);
+    return made.map((a, i): Taken => { const { words, boxes, wide, warn } = taken[i]!, window = shots[i]!.size[0]; return { ...a, words, boxes, ...(wide > window ? { cut: { page: wide, window } } : {}), ...(warn ? { warn } : {}) }; });
   });
 }
 
 // ---- shots.json
 
 const GUIDE = 'Every field is explained in .claude/skills/make-film/photos.md.', EXAMPLE = '{ "id": "start", "url": "https://example.org/", "size": [1440, 900], "scale": 2 }';
-const FIELDS: (keyof Shot)[] = ['id', 'url', 'size', 'scale', 'select', 'clip', 'steps', 'hide', 'product', 'fact'];
+const FIELDS: (keyof Shot)[] = ['id', 'url', 'size', 'scale', 'select', 'around', 'width', 'clip', 'steps', 'hide', 'product', 'fact'];
 const STEPS: Record<string, string[]> = { click: ['string'], type: ['string', 'into'], press: ['string'], wait: ['string', 'number'] };
 
 function readList(p: Project): ShotList {
@@ -80,16 +83,25 @@ function readList(p: Project): ShotList {
   if (list.build) {
     const { entry, out } = list.build, ok = (f: unknown): f is string => typeof f === 'string' && !isAbsolute(f) && inside(p.root, resolve(p.root, f));
     if (!ok(entry) || !existsSync(resolve(p.root, entry))) throw bad(`"build" needs an "entry" that exists in this repository, not ${JSON.stringify(entry)}.`);
-    if (!ok(out) || extname(out) !== '.js' || resolve(p.root, out) === resolve(p.root, entry) || !overwritable(p.root, out)) throw bad(`"build" needs an "out" that ends in .js and lies in a folder called dist, for example "demo-app/dist/app.js", not ${JSON.stringify(out)}. That file is overwritten every time, so it never lies in studio or node_modules.`);
+    if (!ok(out) || extname(out) !== '.js' || resolve(p.root, out) === resolve(p.root, entry) || !allowed(p.root, out)) throw bad(`"build" needs an "out" that ends in .js and lies in this repository, but not in studio or node_modules, for example "demo-app/dist/app.js", not ${JSON.stringify(out)}.`);
+    if (!replaceable(p.root, out)) throw bad(`"build" would replace ${out}, and that file does not say that the studio has made it. Delete it yourself if nobody needs it, or choose another name for "out".`);
   }
   return list;
 }
 
-/** Whether a program may be built into this file. What counts is where it really lands, also through links. */
-function overwritable(root: string, out: string): boolean {
+const MARK = '// Made by the video studio';
+
+/** Whether this name is free or belongs to a built file: one in a folder called dist, or one with the mark of the studio in its first line, or in the second one if the program begins with #!. */
+const replaceable = (root: string, out: string): boolean => {
+  const file = resolve(root, out); if (!existsSync(file)) return true;
+  return statSync(file).isFile() && (dirname(out).split(/[\\/]/).includes('dist') || readFileSync(file, 'utf8').split('\n', 2).some(line => line.startsWith(MARK)));
+};
+
+/** Whether a program may be built in this place. What counts is where it really lands, also through links. */
+function allowed(root: string, out: string): boolean {
   const file = resolve(root, out), home = realpathSync(root); let there = file; while (!existsSync(there)) there = dirname(there);
   const real = join(realpathSync(there), relative(there, file)), folders = relative(home, dirname(real)).toLowerCase().split(sep);        // Windows and Mac do not tell Studio from studio
-  return inside(home, real) && folders.includes('dist') && !folders.includes('node_modules') && folders[0] !== 'studio';
+  return inside(home, real) && !folders.includes('node_modules') && folders[0] !== 'studio';
 }
 
 /** What is wrong with an entry, or null. */
@@ -106,6 +118,10 @@ function mistakeIn(s: Shot): string | null {
   if (s.fact !== undefined && !(typeof s.fact === 'string' && s.fact) && !names(s.fact)) return '"fact" says where the words in the photo come from: "F1", several as a list, or "none" if they claim nothing.';
   if (s.hide !== undefined && !names(s.hide)) return '"hide" is a list of selectors, for example [".badge"]. What they find does not appear in the photo.';
   if (s.select !== undefined && (typeof s.select !== 'string' || !s.select)) return '"select" is the selector of an element, for example ".price".';
+  if (s.around !== undefined && !(typeof s.around === 'string' && s.around) && !names(s.around)) return '"around" is a list of words that can be read on the page, for example ["Search", "Go"]. The photo shows the smallest box that holds all of them.';
+  if (s.around !== undefined && (s.select !== undefined || s.clip)) return '"around" cannot be used together with "select" or "clip".';
+  if (s.width !== undefined && !(Number.isInteger(s.width) && s.width >= 40 && s.width <= 4000)) return '"width" is a whole number of pixels from 40 to 4000.';
+  if (s.width !== undefined && s.around === undefined && s.select === undefined) return '"width" belongs to the element that "around" or "select" finds. For a narrower window change "size".';
   if (s.select !== undefined && s.clip) return '"select" and "clip" cannot be used together.';
   if (s.clip !== undefined && !(numbers(s.clip, 4) && s.clip.every(Number.isInteger) && s.clip[0] >= 0 && s.clip[1] >= 0 && s.clip[2] >= 1 && s.clip[3] >= 1 && s.clip[0] + s.clip[2] <= s.size[0] && s.clip[1] + s.clip[3] <= s.size[1])) return `"clip" is left, top, width and height in whole pixels, inside the window of ${s.size.join(' x ')}.`;
   if (s.steps !== undefined && !Array.isArray(s.steps)) return '"steps" is a list, for example [{ "click": "text=Next" }, { "wait": 1 }].';
@@ -140,7 +156,7 @@ async function bundle(root: string, b: { entry: string; out: string }): Promise<
     await build({
       configFile: false, envFile: false, root, publicDir: false, logLevel: 'silent', mode: 'production',
       define: { 'process.env.NODE_ENV': '"production"' }, oxc: { jsx: { runtime: 'automatic', development: false } },   // said here, because the server of the studio sets NODE_ENV to development
-      build: { outDir: dirname(out), emptyOutDir: false, minify: false, modulePreload: false, rolldownOptions: { input: resolve(root, b.entry), output: { format: 'es', codeSplitting: false, entryFileNames: basename(out) } } },
+      build: { outDir: dirname(out), emptyOutDir: false, minify: false, modulePreload: false, rolldownOptions: { input: resolve(root, b.entry), output: { format: 'es', codeSplitting: false, entryFileNames: basename(out), banner: `${MARK} for its photos, and replaced each time. Do not edit it.` } } },
     });
   } catch (e) {
     const first = (e as { errors?: { message: string; loc?: { file?: string; line: number } }[] }).errors?.[0], at = first?.loc?.file;
@@ -175,7 +191,7 @@ export async function serveFolder(root: string, dir: string): Promise<{ url: str
 
 const readable = (address: string): string => { try { return decodeURIComponent(address); } catch { return address; } };
 
-interface Photo { png: Buffer; part: Area; words: Words[]; wide: number; warn?: string | undefined }         // part: what belongs to the picture. wide: the page, if the photo should show all of it
+interface Photo { png: Buffer; part: Area; words: Words[]; boxes: Edge[]; wide: number; round: number; warn?: string | undefined }         // part: what belongs to the picture. wide: the page, if the photo should show all of it
 interface Opened { browser: Browser; name: string; warn?: string }
 
 const NET: [RegExp, string][] = [[/ERR_CONNECTION_REFUSED/, 'nothing answers there.'], [/ERR_NAME_NOT_RESOLVED/, 'there is no such address.'], [/ERR_CERT_/, 'the browser does not trust its certificate.']];
@@ -231,6 +247,14 @@ async function photograph(browser: Browser, userAgent: string, root: string, s: 
         throw fail('shot-selector', there < 0 ? `"${selector}" is no selector the browser understands: ${plain(e)}` : `"${selector}" ${there ? 'is on the page, but not visible' : 'is not on the page'}. ${await shows()}`);
       }
     };
+    /** The smallest box that one can see and that holds all these words. */
+    const holding = async (words: string[]): Promise<Locator> => {
+      for (const end = Date.now() + wait.rest; ;) {
+        const lost = await page.evaluate(mark, words); if (lost === null) return page.locator('[data-studio-photo]').first();
+        if (Date.now() > end) throw fail('shot-selector', `the page has no "${lost}" that one can see${words.length > 1 ? ', or not together with the other words' : ''}. ${await shows()}`);
+        await page.waitForTimeout(200);
+      }
+    };
     const calm = async (el: Locator) => { await el.evaluate(settle, null, { timeout: wait.rest }); return el; };       // before a click or a photo of one element the browser waits until that rests
     for (const [i, step] of (s.steps ?? []).entries()) {
       watch.refresh(); after = ` after step ${i + 1}, ${JSON.stringify(step)}`;
@@ -245,14 +269,19 @@ async function photograph(browser: Browser, userAgent: string, root: string, s: 
       } catch (e) { throw e instanceof StudioError ? e : fail('shot-step', `step ${i + 1}, ${JSON.stringify(step)}, does not work: ${plain(e)} ${await shows()}`); }
     }
 
-    const el = s.select === undefined ? null : await find(s.select), [x, y, width, height] = s.clip ?? [0, 0, ...s.size];
+    const el = s.select !== undefined ? await find(s.select) : s.around !== undefined ? await holding([s.around].flat()) : null, [x, y, width, height] = s.clip ?? [0, 0, ...s.size];
+    if (el && s.width !== undefined) {
+      const bad = await (await calm(el)).evaluate(narrow, s.width);
+      if (bad) throw fail('shot-narrow', bad);
+      await page.waitForTimeout(100);
+    }
     watch.refresh(); await el?.evaluate(walk).catch(() => {});
     for (const h of s.hide ?? []) await find(h);                                                // a name with a typing mistake must not leave in the picture what nobody may see
     const take = async (): Promise<Pick<Photo, 'png' | 'part'>> => {
       const how = { animations: 'disabled', caret: 'hide', style: 'noscript { display: none !important }' } as const;
       for (const h of s.hide ?? []) for (const f of page.frames()) await f.locator(h).evaluateAll(blank).catch(e => { if (f === page.mainFrame()) throw e; });   // before every picture, because more of them can arrive late
       const part: Area | null = el ? await partOf(await calm(el), s.scale, wait.rest) : [0, 0, width * s.scale, height * s.scale];
-      if (!part) throw fail('shot-selector', `"${s.select}" has no size of its own on the page. Choose the element around it, or one inside it.`);
+      if (!part) throw s.around !== undefined ? fail('shot-selector', `the smallest box around ${[s.around].flat().map(w => `"${w}"`).join(' and ')} has no size of its own on the page. Take fewer words, or "clip" with left, top, width and height.`) : fail('shot-selector', `"${s.select}" has no size of its own on the page. Choose the element around it, or one inside it.`);
       if (part[2] * part[3] > MOST) throw fail('shot-size', `the photo would have ${part[2]} x ${part[3]} pixels. More than ${MOST / 1e6} million are too many.`, 'Make "scale" smaller, or "size".');
       return { png: await (el ? el.screenshot(how) : page.screenshot({ ...how, clip: { x, y, width, height } })), part };
     };
@@ -267,12 +296,50 @@ async function photograph(browser: Browser, userAgent: string, root: string, s: 
       watch.refresh(); await (await context.newCDPSession(page)).send('Emulation.setScriptExecutionDisabled', { value: true }); photo = await take();
     }
     complete(); watch.refresh();
+    const round = el ? await el.evaluate(n => { const c = getComputedStyle(n), all = [c.borderTopLeftRadius, c.borderTopRightRadius, c.borderBottomRightRadius, c.borderBottomLeftRadius].map(v => (/^[\d.]+px$/.test(v) ? parseFloat(v) : 0)); return Math.min(...all, n.getBoundingClientRect().height / 2); }).catch(() => 0) : 0;
     const wide = el || s.clip ? 0 : await page.evaluate(() => document.documentElement.scrollWidth).catch(() => 0);
-    return { ...photo!, words: await colored(browser, photo!, await wordsIn(page, el, [x, y, width, height], s.scale, photo!.part)), wide };
+    return { ...photo!, words: await colored(browser, photo!, await wordsIn(page, el, [x, y, width, height], s.scale, photo!.part)), boxes: await boxesIn(page, el, [x, y, width, height], s.scale, photo!.part), wide, round: Math.round(round * s.scale) };
   } catch (e) {
     if (stuck) throw fail('shot-page', `the page does not answer any more${after}. Probably a program on it never comes to an end.`, 'Open the page in your own browser and see whether it hangs there too.');
     throw e instanceof StudioError ? e : fail('shot-page', `the picture cannot be taken: ${plain(e)}`, 'Open the page in your own browser and see whether it loads to the end.');
   } finally { clearTimeout(watch); await web?.close(); await context?.close(); }
+}
+
+/** Runs in the page: marks the smallest box that one can see and that holds all these words. Gives back null, or the words that are missing. */
+function mark(words: string[]): string | null {
+  const plain = (t: string) => t.replace(/\s+/g, ' ').trim(), fields = (e: Element) => [...(e.matches('input, textarea') ? [e] : []), ...e.querySelectorAll('input, textarea')] as HTMLInputElement[];
+  const holds = (e: Element, w: string) => plain((e as HTMLElement).innerText ?? '').includes(plain(w)) || fields(e).some(f => plain(f.value || f.placeholder).includes(plain(w)));
+  const lost = words.find(w => !holds(document.body, w)); if (lost !== undefined) return lost;
+  let at: Element = document.body;
+  for (let next: Element | undefined = at; next; at = next ?? at) {
+    const area = (e: Element) => { const b = e.getBoundingClientRect(); return b.width * b.height; };
+    next = [...at.children].filter(e => area(e) > 0 && words.every(w => holds(e, w))).sort((a, b) => area(a) - area(b))[0]; if (next) at = next;
+  }
+  const clear = (c: string) => /^rgba\(.*, 0\)$/.test(c), ground = (e: Element | null): string => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!clear(c)) return c; } return 'rgb(255, 255, 255)'; };
+  const seen = (e: Element) => { const c = getComputedStyle(e), lines = ['Top', 'Right', 'Bottom', 'Left'].filter(k => parseFloat(c.getPropertyValue(`border-${k.toLowerCase()}-width`)) > 0 && !clear(c.getPropertyValue(`border-${k.toLowerCase()}-color`))).length; return c.display !== 'inline' && (lines > 2 || c.boxShadow !== 'none' || (!clear(c.backgroundColor) && c.backgroundColor !== ground(e.parentElement))); };
+  let box: Element | null = at; while (box && box !== document.body && !seen(box)) box = box.parentElement;
+  for (const e of document.querySelectorAll('[data-studio-photo]')) e.removeAttribute('data-studio-photo');
+  (box && box !== document.body ? box : at).setAttribute('data-studio-photo', ''); return null;
+}
+
+/** Runs in the page: gives an element another width, as if its window were narrower. Gives back null, or what does not fit then and from which width on it does. */
+function narrow(n: Element, width: number): string | null {
+  const e = n as HTMLElement, put = (k: string, v: string) => e.style.setProperty(k, v, 'important'), name = (t: string) => { const p = t.replace(/\s+/g, ' ').trim(); return p.length > 50 ? `${p.slice(0, 49)}…` : p; };
+  /** What an edge cuts at the left or the right: letters, buttons, fields, pictures. */
+  const cut = (): Map<Element, string> => {
+    const b = e.getBoundingClientRect(), out = new Map<Element, string>();
+    for (const x of [e, ...e.querySelectorAll('*')]) {
+      const f = x as HTMLInputElement, r = x.getBoundingClientRect(), says = x.matches('input, textarea') ? f.value || f.placeholder : [...x.childNodes].some(c => c.nodeType === 3 && c.nodeValue!.trim()) ? (x as HTMLElement).innerText ?? '' : x.matches('svg, img, button') ? x.getAttribute('aria-label') ?? x.tagName.toLowerCase() : '';
+      if (!says || r.width < 1 || r.height < 1) continue;
+      if (r.right > b.right + 1 || r.left < b.left - 1 || (x.scrollWidth > x.clientWidth + 1 && x.clientWidth > 0 && getComputedStyle(x).display !== 'inline')) out.set(x, name(says));
+    }
+    return out;
+  };
+  const own = Math.round(e.getBoundingClientRect().width), before = cut(), set = (w: number) => { put('width', `${w}px`); return [...cut()].find(([x]) => !before.has(x))?.[1]; };
+  for (const [k, v] of [['box-sizing', 'border-box'], ['min-width', '0'], ['max-width', 'none'], ['flex', 'none']] as const) put(k, v);
+  const lost = set(width); if (lost === undefined) return null;
+  let w = width; while (w < own && set(w += 5) !== undefined);
+  return `at a width of ${width} "${lost}" does not fit any more.${w < own ? ` From ${w} on everything fits.` : ` It needs its own width of ${own}.`}`;
 }
 
 /** Runs in the page and ends what CSS moves around an element: endless movements go back to their start, all others to their end. The browser does the same for a photo of the whole page. */
@@ -313,6 +380,24 @@ async function wordsIn(page: Page, el: Locator | null, [x, y, w, h]: Area, scale
   } catch { /* it has gone in the meantime */ }
   const [ox, oy] = [area[0] - Math.round(area[0]), area[1] - Math.round(area[1])], to = (v: number, most: number) => Math.min(most, Math.max(0, Math.round(v * scale)));        // the photo begins at a whole pixel of the page
   return out.filter(f => /[\p{L}\p{N}]/u.test(f.text)).map(f => ({ ...f, at: f.at.map(([l, t, r, b]): Area => { const x0 = to(l + ox, wide), y0 = to(t + oy, high); return [x0, y0, to(r + ox, wide) - x0, to(b + oy, high) - y0]; }) }));
+}
+
+/** The outlines of the buttons, fields, cards and pictures in the photo, in its own pixels, each with the radius of its corners. */
+async function boxesIn(page: Page, el: Locator | null, [x, y, w, h]: Area, scale: number, [, , wide, high]: Area): Promise<Edge[]> {
+  const b = el ? await el.boundingBox() : null, area: Place = b ? [b.x, b.y, b.x + b.width, b.y + b.height] : [x, y, x + w, y + h], list = el ? await el.evaluate(outlines, null) : await page.evaluate(outlines as (n: Place) => Outline[], area);
+  const on = (v: number, i: 0 | 1) => (Math.round(v + area[i]) - Math.round(area[i])) * scale;      // the browser paints every edge on the nearest whole pixel of the page
+  return list.map(([l, t, r, u, round]): Edge => [on(l, 0), on(t, 1), on(r, 0) - on(l, 0), on(u, 1) - on(t, 1), Math.round(round * scale)]).filter(([l, t, bw, bh]) => l < wide && t < high && l + bw > 0 && t + bh > 0);
+}
+
+type Outline = [...Place, round: number];
+/** Runs in the page: where everything stands that one sees as a thing of its own, counted from the upper left corner of the element or of the part of the window. */
+function outlines(n: Element | Place): Outline[] {
+  const whole = Array.isArray(n) ? document.documentElement : n, own = whole.getBoundingClientRect(), [x, y] = Array.isArray(n) ? n : [own.left, own.top];
+  const clear = (c: string) => /^rgba\(.*, 0\)$/.test(c), ground = (e: Element | null): string => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!clear(c)) return c; } return 'rgb(255, 255, 255)'; };
+  const seen = (e: Element) => { const c = getComputedStyle(e), lines = ['top', 'right', 'bottom', 'left'].filter(k => parseFloat(c.getPropertyValue(`border-${k}-width`)) > 0 && !clear(c.getPropertyValue(`border-${k}-color`))).length; return c.display !== 'inline' && (lines > 2 || c.boxShadow !== 'none' || (!clear(c.backgroundColor) && c.backgroundColor !== ground(e.parentElement))); };
+  return [...(Array.isArray(n) ? [] : [whole]), ...whole.querySelectorAll('*')].filter(e => !e.parentElement?.closest('svg') && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && (e.matches('svg, img, canvas, video') || seen(e))).map((e): Outline => {
+    const b = e.getBoundingClientRect(), r = parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0; return [b.left - x, b.top - y, b.right - x, b.bottom - y, Math.min(r, b.width / 2, b.height / 2)];
+  }).filter(([l, t, r, b]) => r - l >= 6 && b - t >= 6).slice(0, 300);
 }
 
 type Block = Words & { of: number[] };

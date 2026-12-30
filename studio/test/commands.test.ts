@@ -1,30 +1,38 @@
 // One list of commands for the command line, the tools of the assistants and the studio page.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import fs, { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { syncBuiltinESMExports } from 'node:module';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { runChecks, type Check } from '../checks/run.ts';
 import { parseArgs } from '../cli/args.ts';
-import { nextText, without } from '../commands/answer.ts';
+import { calm } from '../cli/calm.ts';
+import { redBefore } from '../commands/ahead.ts';
+import { nextLine, nextText, without } from '../commands/answer.ts';
 import { checkRows } from '../commands/checks.ts';
 import { fieldsOf } from '../commands/fields.ts';
 import { commandText, listText, startText } from '../commands/help.ts';
 import { COMMANDS, refusal, runCommand } from '../commands/index.ts';
-import { unusedPhotos } from '../commands/show.ts';
+import { draws, unusedPhotos } from '../commands/show.ts';
 import type { Ctx, Result } from '../commands/types.ts';
 import { whoFromClient, whoFromEnv } from '../commands/who.ts';
+import { PRESETS } from '../engine/presets.ts';
 import type { Edit, Script } from '../engine/types.ts';
+import { approve, createKey, pagePrint, states, type Item } from '../project/approve.ts';
 import { addEvent, readEvents, type StudioEvent } from '../project/events.ts';
 import { filmFor } from '../project/film.ts';
 import { toText } from '../project/json.ts';
-import { newFilm } from '../project/new.ts';
+import { newFilm, SAMPLE, SEQUENCES, type Sequence } from '../project/new.ts';
 import { addNote, openNotes } from '../project/notes.ts';
 import { nextStep } from '../project/order.ts';
-import { sourcePrint } from '../project/print.ts';
+import { print, printFile, sourcePrint } from '../project/print.ts';
+import { problems } from '../project/problems.ts';
 import { readProject } from '../project/read.ts';
+import type { Draft } from '../render/export.ts';
 import { LIMIT } from '../render/sheet.ts';
 import type { ShotList } from '../render/shoot.ts';
 import { readAnswer } from '../review/pack.ts';
@@ -34,8 +42,11 @@ import { realRoot } from '../server/hold.ts';
 import { findTool } from '../setup/tools.ts';
 import { isHere, VOICE_LIST } from '../voice/voices.ts';
 import { change, makeRoot, readFile, screen, writeVoice, type TestRoot } from './helpers.ts';
+import { furnish } from './voices.ts';
 
 const STUDIO = resolve(import.meta.dirname, '..'), REPO = resolve(STUDIO, '..');
+// The voices of this computer without its ear: the recordings of these tests are no speech, and it would find every word unclear.
+const home = mkdtempSync(join(tmpdir(), 'studio-test-home-')); furnish(home); process.env.STUDIO_HOME = home; after(() => rmSync(home, { recursive: true, force: true }));
 /** Without the marks an assistant leaves in the environment, because one of them may be running this test. */
 const PERSON = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|COPILOT|AI_AGENT|STUDIO_DEBUG)/.test(k)));
 
@@ -59,6 +70,15 @@ function sizeOf(file: string): [number, number] {
   if (b[0] === 137) return [b.readUInt32BE(16), b.readUInt32BE(20)];
   for (let i = 2; ;) { const mark = b[i + 1]!; if (mark >= 0xc0 && mark <= 0xc3) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]; i += 2 + b.readUInt16BE(i + 2); }
 }
+
+// 690 pictures at 11 a second are 30 lines that say nothing, and an assistant reads and keeps every one of them.
+it('counting on is told to a program only now and then, and everything else at once', () => {
+  let time = 0; const run = (terminal: boolean, lines: [number, string][]) => { const out: string[] = [], say = calm(line => { out.push(line); }, terminal, () => time); for (const [at, line] of lines) { time = at; say(line); } return out; };
+  const count: [number, string][] = [[0, '0 of 690 pictures'], ...Array.from({ length: 30 }, (_, i): [number, string] => [2000 * (i + 1), `${22 * (i + 1)} of 690 pictures`]), [61_000, 'Finished: 23 s']];
+  assert.equal(run(true, count).length, 32); assert.deepEqual(run(false, count), ['0 of 690 pictures', '220 of 690 pictures', '440 of 690 pictures', '660 of 690 pictures', 'Finished: 23 s']);
+  assert.deepEqual(run(false, [[0, 'Checking.'], [2000, 'Checking.'], [4000, '  3% of 110 MB'], [6000, '  8% of 110 MB'], [8000, 'Checking.']]), ['Checking.', '  3% of 110 MB', 'Checking.']);
+  assert.equal(run(false, [[0, 'l1 has 2.1 s left'], [1, 'l2 has 2.1 s left'], [2, 'l1 has 0.4 s left']]).length, 3, 'a number inside of a sentence is news');
+});
 
 describe('commands: the list', () => {
   it('every command explains itself', () => {
@@ -97,6 +117,19 @@ describe('commands: the list', () => {
     for (const [env, who] of table) assert.equal(whoFromEnv(env), who, JSON.stringify(env));
     for (const [name, who] of [['claude-code', 'claude-code'], ['copilot-cli', 'copilot'], ['vscode', 'copilot'], ['vscode-agent-host', 'copilot'], ['Visual Studio Code', 'copilot'], ['github-copilot', 'copilot'], ['inspector', 'assistant'], [undefined, 'assistant']] as const) assert.equal(whoFromClient(name), who, String(name));
   });
+
+  // The log names the program that has worked, and the studio page shows it. Programs also tell which model they use, and such a name belongs nowhere here.
+  it('no name of a model gets into the log that way', async () => {
+    const model = 'muster-modell-9', words = ['you', 'claude-code', 'copilot', 'assistant'], t = await makeRoot();
+    try {
+      for (const name of [model, `claude-code_2-1-0_${model}`, `claude-code/${model}`, `github_copilot_${model}`, `${model} (claude-code)`]) {
+        for (const env of [{ AI_AGENT: name }, { COPILOT_CLI: name }, { COPILOT_AGENT_SESSION_ID: name }, { CLAUDE_CODE_CHILD_SESSION: name }, { MODEL: name }]) assert.ok(words.includes(whoFromEnv(env)), JSON.stringify(env));
+        assert.ok(words.includes(whoFromClient(name)), name);
+        const said = await cli(t.root, ['op', 'mini', 'set', 'volume/music', String(0.3 + name.length / 1000)], { env: { AI_AGENT: name, MODEL: name } }); assert.equal(said.code, 0, said.err); assert.doesNotMatch(said.out, /muster/);
+      }
+      const log = readEvents(t.root, 'mini'); assert.equal(log.length, 5); assert.ok(log.every(e => words.includes(e.who))); assert.doesNotMatch(readFile(join(t.dir, 'events.jsonl')), /muster/);
+    } finally { await t.done(); }
+  });
 });
 
 describe('commands: words become inputs', () => {
@@ -120,6 +153,7 @@ describe('commands: words become inputs', () => {
       [['new', 'neu', '--title', 'Grüße aus "Köln"', '--lang', 'de,en', '--from', 'empty'], { film: 'neu', title: 'Grüße aus "Köln"', lang: ['de', 'en'], from: 'empty' }],
       [['new', 'neu', '--lang', 'de', 'en', '--title', '2026'], { film: 'neu', title: '2026', lang: ['de', 'en'] }],
       [['voice', '--line', 'l1,l3', 'mini'], { film: 'mini', line: ['l1', 'l3'] }], [['voice', '--line', 'l1', 'l3', 'mini'], { film: 'mini', line: ['l1', 'l3'] }], [['voice', 'mini', '--line', 'l1', 'l3', '--again'], { film: 'mini', line: ['l1', 'l3'], again: true }],
+      [['setup', '--lang', 'en', '--ears'], { lang: ['en'], ears: true }], [['setup', '--ears'], { ears: true }],
       [['shoot', 'mini', 'mails', 'contracts'], { film: 'mini', ids: ['mails', 'contracts'] }], [['shoot', 'mini', 'mails,contracts'], { film: 'mini', ids: ['mails', 'contracts'] }],
       [['note', 'mini', '3', 'Der Preis kommt jetzt später.'], { film: 'mini', done: 3, text: 'Der Preis kommt jetzt später.' }], [['note', 'mini', '3', 'Der', 'Preis', 'kommt', 'später'], { film: 'mini', done: 3, text: 'Der Preis kommt später' }],
       [['site', 'mini'], { film: 'mini' }], [['site', 'mini', 'build', '--ahead'], { film: 'mini', do: 'build', ahead: true }], [['site', 'mini', 'look', '--at', 'kontakt,ablauf@0.5', '--size', 'phone'], { film: 'mini', do: 'look', at: ['kontakt', 'ablauf@0.5'], size: 'phone' }],
@@ -284,12 +318,12 @@ describe('commands: help', () => {
     for (const c of COMMANDS) assert.match(list.out, new RegExp(`^  ${c.name}\\b.*${c.title.slice(0, 12).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'm'));
     assert.equal(one.out, same.out);
     for (const f of fieldsOf(command('look'))) assert.match(one.out, new RegExp(f.name === 'film' ? '<film>' : `--${f.name}\\b`));
-    assert.match((await cli(t.root, ['help', 'op'])).out, /--file/);
+    assert.match((await cli(t.root, ['help', 'op'])).out.replace(/\s+/g, ' '), /--file .*projects\/<film>\/out\/ .*git/, 'where such a file can lie');
     assert.match((await cli(t.root, ['help', 'lok'])).out, /Did you mean "look"\?/);
   });
 
   it('every example can be typed as it stands there', () => {
-    for (const [file, text] of [['text.json', '{ "id": "x" }'], ['plan.json', '[{ "do": "remove", "at": "effects/s01.pop" }]'], ['answer.txt', '1 | s01 | x | sure | must | y']] as const) writeFileSync(join(t.root, file), text);
+    for (const [file, text] of [['text.json', '{ "id": "x" }'], ['projects/mini/out/plan.json', '[{ "do": "remove", "at": "effects/s01.pop" }]'], ['answer.txt', '1 | s01 | x | sure | must | y']] as const) { mkdirSync(dirname(join(t.root, file)), { recursive: true }); writeFileSync(join(t.root, file), text); }
     for (const c of COMMANDS) {
       const text = commandText(c.name), [form = '', ...rows] = text.split('\n');
       assert.match(form, new RegExp(`^npx studio ${c.name}( \\S|$)`), form); assert.ok(rows.every(x => x.length <= 120), `${c.name}: a line is too wide`);
@@ -307,6 +341,16 @@ describe('commands: help', () => {
     // Whoever copies an example must not get half of one.
     for (const line of commandText('op').split('\n').map(x => x.trim()).filter(x => x.startsWith('{"do"'))) assert.doesNotThrow(() => JSON.parse(line), line);
     assert.equal(commandText('op').match(/^ +\{"do":.*\}$/gm)?.length, 3);
+  });
+
+  // Without both numbers one cannot know where a layer is on its cue, and when it rests. The same words go to the tools.
+  it('op says of every preset where it comes from and how long it takes', () => {
+    const text = commandText('op').replace(/\s+/g, ' ');
+    for (const [name, { dur, from: { y, s, r } }] of Object.entries(PRESETS)) {
+      const said = new RegExp(`\\b${name} takes ([\\d.]+) s( from [^,;]+)`).exec(text); assert.ok(said, name); assert.equal(+said[1]!, dur, name);
+      for (const [n, words] of [[y, `${Math.abs(y)} px ${y > 0 ? 'below' : 'above'}`], [s - 1, `${Math.round(s * 100)} % of its size`], [r ?? 0, `${r} degrees`]] as const) assert.equal(said[2]!.includes(words), !!n, `${name}: ${said[2]}, ${words}`);
+    }
+    assert.match(text, /rise takes 0\.6 s from 120 px below/); assert.match(text, /calm takes 1\.2 s from 106 % of its size/);
   });
 
   it('answers fast', async () => {
@@ -582,6 +626,20 @@ describe('commands: op', () => {
     }
   });
 
+  // The patterns and most plans hold two languages. A film with one of them had to refuse the whole file.
+  it('languages that the film does not have are left out, and one line says so', async () => {
+    const o = await makeRoot('empty'), dir = newFilm(o.root, 'nur', { from: 'empty', lang: ['de'] }), go = (ops: unknown) => runCommand('op', { film: 'nur', ops }, ctx(o.root)), plan = () => JSON.parse(readFile(join(dir, 'script.json'))) as Script;
+    const room = [{ do: 'set', at: 'duration', to: 6 }, { do: 'set', at: 'scenes/s01/to', to: 4 }, { do: 'add', at: 'scenes', item: { id: 's02', name: 'die Antwort', from: 4, to: 6, still: 1 } }];      // the question waits for its answer, so these two patterns go together
+    const hook = await go([...room, ...['ask', 'answer'].flatMap(name => JSON.parse(readFile(join(STUDIO, 'patterns', `${name}.json`))))]); assert.ok(hook.ok, hook.text); assert.equal(hook.text.match(/^Left out: en, because the film has only de\. .*"languages".*$/gm)?.length, 1, hook.text); assert.match(hook.text, /^\d+ changes in "nur":/);
+    const both = { id: 'extra', role: 'label', fact: 'none', text: { de: 'Neu', en: 'New' } }, line = plan().lines[0]!;
+    for (const ops of [[{ do: 'set', at: 'texts', to: [...plan().texts, both] }], [{ do: 'set', at: 'texts/extra', to: { ...both, text: { de: 'Neuer', en: 'Newer' } } }], [{ do: 'set', at: 'texts/extra/text', to: { de: 'Alt', en: 'Old' } }], [{ do: 'set', at: 'texts/extra/text/en', to: 'Old' }, { do: 'set', at: 'texts/extra/text/de', to: 'Alt!' }],
+      [{ do: 'set', at: 'lines/l1', to: { ...line, text: { ...line.text, en: 'What?' }, say: { de: line.text.de, en: 'What?' }, speed: { de: 0.9, en: 1.1 } } }]]) { const r = await go(ops); assert.ok(r.ok, r.text); assert.match(r.text, /^Left out: en, /m); }
+    const { lines, texts, cues } = plan(); assert.equal(texts.find(x => x.id === 'extra')!.text.de, 'Alt!'); assert.deepEqual(lines[0]!.speed, { de: 0.9 }); for (const x of [...lines.flatMap(l => [l.text, l.say ?? l.text]), ...texts.map(t => t.text), ...cues.map(c => c.at)]) assert.deepEqual(Object.keys(x), ['de']);
+    // Everything else that is wrong is refused as before, and the numbers in the message are those of the changes that were sent.
+    for (const [ops, why] of [[[{ do: 'set', at: 'texts/extra/text/en', to: 'x' }], /there is no "en" here/], [[{ do: 'set', at: 'texts/extra/text', to: { en: 'x' } }], /missing in "de"/], [[{ do: 'set', at: 'lines/l1/text', to: { de: 'Was?', say: 'Was?' } }], /"say" stands beside "text"/], [[{ do: 'set', at: 'texts/extra/text/en', to: 'x' }, { do: 'set', at: 'volume/voice', to: 0.9 }, { do: 'set', at: 'volume/music', to: 'laut' }], /^Change 3 of 3, volume\/music: /], [[{ do: 'add', at: 'texts', item: { ...both, id: 'zwei', colour: 'x' } }], /there is no "colour" here/]] as const) { const r = await go(ops); assert.equal(r.ok, false, JSON.stringify(ops)); assert.match(r.text, why); assert.doesNotMatch(r.text, /Left out/); }
+    const two = await go([{ do: 'set', at: 'languages', to: ['de', 'en'] }, { do: 'set', at: 'texts/extra/text/en', to: 'New' }]); assert.equal(two.ok, false); assert.match(two.text, /in "en"/, 'with the second language every text needs it'); await o.done();
+  });
+
   // On the command line one call is one change, so nobody could do both halves of it.
   it('a movement goes from a second to a word and back in one step', async () => {
     const at = () => { const { cue, off, t: second } = editOf(t).moves.find(m => m.id === 's01.screen')!; return { cue, off, t: second }; }, was = at(); assert.equal(typeof was.t, 'number');
@@ -597,7 +655,8 @@ describe('commands: op', () => {
     const made = await runCommand('new', { film: 'frisch' }, ctx(t.root)), nextOf = (text: string) => text.split('\n').find(l => l.startsWith('Next: '))!, next = async (who: Ctx['who'] = 'claude-code') => nextOf((await runCommand('show', { film: 'frisch' }, ctx(t.root, who))).text), brief = join(t.root, 'projects', 'frisch', 'brief.md');
     assert.doesNotMatch(made.text, /go on without them/, 'nobody works ahead with the example'); for (const text of [nextOf(made.text), await next(), await next('you')]) { assert.match(text, /^Next: .*projects\/frisch\/brief\.md.*facts\.md.* op\b/); assert.doesNotMatch(text, /approve them/); }
     const early = await runCommand('voice', { film: 'frisch' }, ctx(t.root)); assert.equal(early.ok, false); assert.match(early.text, /\nFix: .*projects\/frisch\/brief\.md.*--ahead/); assert.doesNotMatch(early.text, /tell them: "Read the plan/);
-    writeFileSync(brief, readFile(brief).replace(/^\(Fill this in.*\n/m, '')); assert.match(await next(), /^Next: Read the plan and its facts/);
+    writeFileSync(brief, readFile(brief).replace(/^\(Fill this in.*\n/m, '')); assert.match(await next(), /^Next: Write the real plan with op: .*projects\/frisch\/facts\.md\. "Ihr Produkt\. In Aktion\." and 7 more from the example still stand in it\. After that the person approves the plan with the PIN\.$/);
+    const words = scriptOf({ ...t, dir: join(t.root, 'projects', 'frisch') }); for (const x of [...words.lines, ...words.texts]) if ((x as { role?: string }).role !== 'note') for (const l of Object.keys(x.text)) x.text[l] = `Eigenes ${x.id}.`; writeFileSync(join(t.root, 'projects', 'frisch', 'script.json'), toText(words)); assert.match(await next(), /^Next: Read the plan and its facts/);
   });
 
   it('a new film needs one call for its plan', async () => {
@@ -623,6 +682,64 @@ describe('commands: op', () => {
   });
 });
 
+// A film that begins with a whole sequence is easy to finish, and just as easy to hand over with words that nobody has written for it.
+describe('commands: a new film out of patterns', { timeout: 900_000 }, () => {
+  let t: TestRoot;
+  before(async () => { t = await makeRoot('empty'); cpSync(join(REPO, 'demo-app'), join(t.root, 'demo-app'), { recursive: true, filter: f => !/[\\/]dist$/.test(f) }); symlinkSync(join(REPO, 'node_modules'), join(t.root, 'node_modules'), 'junction'); });
+  after(() => t.done());
+  const film = (name = 'frage') => readProject(t.root, name), marked = (name?: string) => { const { lines, texts } = film(name).script; return [...lines, ...texts].filter(x => x.fact === SAMPLE).map(x => x.id); };
+  const op = (ops: unknown, name = 'frage') => runCommand('op', { film: name, ops }, ctx(t.root)), set = (at: string, to: unknown) => ({ do: 'set', at, to });
+
+  it('the film is there with its photos, and the answer says what to replace, in the order in which it can be done', async () => {
+    const { ok, text } = await runCommand('new', { film: 'frage', title: 'Die Frage', from: 'question', lang: ['de', 'en'] }, ctx(t.root)); assert.ok(ok, text);
+    const p = film(), order = ['brief.md', 'facts.md', 'lines/l1 ', 'texts/question ', 'assets/shots.json', 'npx studio shoot frage', 'scenes/shared.js', 'npx studio check frage'].map(x => text.indexOf(x));
+    assert.ok(order.every((at, i) => at > (order[i - 1] ?? 0)), `${order}\n${text}`); for (const x of p.script.lines) assert.ok(text.includes(`lines/${x.id} "${x.text.de}"`), x.id); for (const x of p.script.texts) assert.ok(text.includes(`texts/${x.id} `), x.id);
+    assert.match(text, /cue place waits for "seite"/); assert.deepEqual(p.assets.map(a => [a.id, a.fact]), ['button', 'page'].map(id => [id, SAMPLE]));
+    assert.deepEqual(marked(), [...p.script.lines, ...p.script.texts].map(x => x.id), 'every line and every text is marked');
+    assert.match(text.split('\n').find(l => l.startsWith('Next: '))!, /projects\/frage\/brief\.md/);
+  });
+
+  it('every sequence fits together: nothing is red but the samples themselves, in both formats and languages', async () => {
+    for (const from of Object.keys(SEQUENCES) as Sequence[]) {
+      if (from !== 'question') { const made = await runCommand('new', { film: from, from, lang: ['de', 'en'] }, ctx(t.root)); assert.ok(made.ok, made.text); }      // each sequence has photos of its own
+      const p = film(from === 'question' ? 'frage' : from), said = [];
+      for (const [format, lang] of [['tall', 'de'], ['wide', 'en']] as const) for (const c of await runChecks(p, { format, lang })) said.push(...(c.id === 'facts' ? [] : [...c.state === 'bad' ? c.items : [], ...c.hints ?? []].map(x => `${format} ${lang}, ${c.id}, ${x.at ?? '-'} s: ${x.text}`)));
+      assert.deepEqual(said, [], from); assert.deepEqual(p.script.scenes.map(s => s.id), ['s01', 's02', 's03', 's04']); assert.deepEqual(p.edit.music.sections.map(x => x.id), ['s01', 's02', 's03', 's04']);
+      assert.deepEqual([...new Set(problems(p).filter(x => x.level === 'stop').map(x => x.code))], ['fact-unknown'], from);
+    }
+  });
+
+  it('as long as one sample is left, nobody can approve or export the film', async () => {
+    const pin = 'Test42Test42'; await createKey(t.home, t.root, pin, 'Test'); const plan = () => approve(film(), [{ what: 'plan', item: 'plan' }], pin, t.home), brief = join(film().dir, 'brief.md');
+    writeFileSync(brief, readFile(brief).replace(/^\(Fill this in.*\n/m, ''));      // the brief is written, so the starter's own brake is gone
+    const left = async () => { await assert.rejects(plan(), /sample/); assert.equal((await nextStep(film())).who, 'assistant'); const out = await runCommand('export', { film: 'frage', ahead: true }, ctx(t.root)); assert.equal(out.ok, false); assert.match(out.text, /\bsample\b/); assert.ok(!existsSync(join(film().dir, 'out', 'frage-tall-de-draft.mp4'))); return (await runCommand('show', { film: 'frage' }, ctx(t.root))).text; };
+    const all = await left(), line = /^Still the words of the sample, so nobody can approve or export the film: (.*)$/m.exec(all)!; assert.equal(line[1]!.split(', ').length, marked().length, 'one line names them all'); assert.doesNotMatch(all, /Add it there with its source/);
+    assert.match(all, /\nNext: .*each text together with its fact.*npx studio help op.*: lines\/l1, lines\/l2, lines\/l3 and 10 more still have the words/); assert.doesNotMatch(all, /go on without them/);
+    const voice = await runCommand('voice', { film: 'frage' }, ctx(t.root)); assert.match(voice.text, /\nFix: Do this first: Write the right words with op, /);
+    const own = film().script, facts = [...own.lines.map(x => ['lines', x] as const), ...own.texts.map(x => ['texts', x] as const)], last = facts.pop()!;
+    writeFileSync(join(film().dir, 'facts.md'), '- F1: Das Programm antwortet auf Fragen. | source: test\n');
+    const r = await op(facts.map(([list, x]) => set(`${list}/${x.id}`, { ...x, fact: 'F1' }))); assert.ok(r.ok, r.text);
+    assert.match(await left(), new RegExp(`^Still the words of the sample, .*: ${last[0]}/${last[1].id}$`, 'm')); assert.ok((await op([set(`texts/${last[1].id}/fact`, 'none')])).ok); assert.ok((await plan()).some(a => a.what === 'plan'), 'and with the last one gone it can be approved');
+  });
+
+  // Whoever writes "none" everywhere has a film that claims nothing and can be approved, with the question of another product in it.
+  it('the mark of a sample goes only together with its words', async () => {
+    newFilm(t.root, 'marke', { from: 'compare', lang: ['de', 'en'] }); const was = marked('marke'), bare = await op([set('texts/before/fact', 'none')], 'marke');
+    assert.equal(bare.ok, false); assert.match(bare.text, /^texts\/before still says "Vorher\."/); assert.match(bare.text, /\nFix: .*"at":"texts\/before\/text\/de"/); assert.deepEqual(marked('marke'), was);
+    const half = await op([set('texts/before/text/de', 'Gestern.'), set('texts/before/fact', 'none')], 'marke'); assert.equal(half.ok, false); assert.match(half.text, /^texts\/before still says "Before\."/, 'the other language has its own words');
+    assert.ok((await op([set('texts/before/text', { de: 'Gestern.', en: 'Yesterday.' }), set('texts/before/fact', 'none')], 'marke')).ok); assert.ok((await op([set('texts/after/text', { de: 'Heute.', en: 'Today.' })], 'marke')).ok);
+    assert.ok((await op([set('texts/after/fact', 'none'), set('texts/note/fact', 'none')], 'marke')).ok, 'words from an earlier call count, and a note about the photos may be right as it is');
+    assert.deepEqual(marked('marke'), was.filter(id => !['before', 'after', 'note'].includes(id)));
+  });
+
+  it('without photos there is a film all the same, and the answer says how to get them', async () => {
+    const o = await makeRoot('empty'), { ok, text } = await runCommand('new', { film: 'frage', from: 'steps' }, ctx(o.root)); await o.done();
+    assert.ok(ok, text); assert.match(text, /photos are still missing: .*demo-app.*npx studio shoot frage/s);
+  });
+
+  it('the help says when each sequence fits', () => { const from = commandText('new').replace(/\s+/g, ' '); for (const [name, { fits }] of Object.entries(SEQUENCES)) assert.ok(from.includes(`"${name}": ${fits}`), name); });
+});
+
 describe('commands: pictures and sound', { timeout: 600_000 }, () => {
   let t: TestRoot;
   before(async () => {
@@ -637,6 +754,13 @@ describe('commands: pictures and sound', { timeout: 600_000 }, () => {
     assert.ok(pictures?.length);
     for (const p of pictures) { assert.ok(existsSync(p.path), p.path); assert.ok(statSync(p.path).size <= LIMIT.bytes, `${p.path} has ${statSync(p.path).size} bytes`); for (const v of sizeOf(p.path)) assert.ok(v <= LIMIT.edge, p.path); assert.ok(p.caption.length > 10); }
   };
+
+  // Seen once: a scene pointed at '1#4', and that was a guess.
+  it('shoot says which words stand in a photo more than once', async () => {
+    const q = await makeRoot(); mkdirSync(join(q.root, 'seite')); writeFileSync(join(q.root, 'seite', 'index.html'), '<!doctype html><title>Seite</title><body style="margin:0;font:30px sans-serif"><p>Halle 3</p><p>Platz 3</p><p>Neue Anfrage</p><p>Reihe 12</p><button>Neue Anfrage</button></body>');
+    writeFileSync(join(q.dir, 'assets', 'shots.json'), toText({ version: 1, shots: [{ id: 'plan', url: 'seite/index.html', size: [640, 500], scale: 1, fact: 'none' }] }));
+    const { ok, text } = await runCommand('shoot', { film: 'mini', ids: ['plan'] }, ctx(q.root)); assert.ok(ok, text); assert.match(text, /^plan: plan\.png, .*"Reihe 12".*\. More than once: "3" 2 times, "Neue Anfrage" 2 times\. The second one is called '…#2'\.$/m); await q.done();
+  });
 
   it('every answer ends with the next step', async () => {
     const next = async () => `Next: ${(await nextStep(readProject(t.root, 'mini'))).text}`;
@@ -660,6 +784,24 @@ describe('commands: pictures and sound', { timeout: 600_000 }, () => {
     ] as const) { assert.equal(nextText('copilot', 'mini', text), wanted); assert.equal(nextText('you', 'mini', text), `Next: ${text}`); }
   });
 
+  // An export draws for minutes, and a change of one preset can make a check red that says so in seconds.
+  it('before an export an assistant is sent to the checks, and to what they have found', async () => {
+    const p = readProject(t.root, 'mini'), rows = (plan: 'ok' | 'open') => async () => (await states(p)).map(x => (x.what === 'film' || x.what === 'page' ? x : { ...x, seen: 'x', state: x.what === 'plan' ? plan : 'ok' as const })), done = rows('ok'), kept = join(t.dir, 'out', 'mini-tall-de.checks.json'), wide = kept.replace('tall', 'wide');
+    const lines = async (list: Item[], who: Ctx['who'] = 'copilot') => (await nextLine(ctx(t.root, who), p, list)).split('\n'), none = 'Next: There is no draft of the film (tall, de) yet. ', make = 'npx studio export mini --format tall --lang de', look = 'npx studio check mini --format tall --lang de';
+    const knows = async (file: string, states: Record<string, string>, made?: string) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, toText({ made: made ?? await sourcePrint(p, 'de', file === kept ? 'tall' : 'wide'), at: '', checks: Object.entries(states).map(([id, state]) => ({ id, state })) })); };
+    try {
+      for (const old of [false, true]) { if (old) await knows(kept, { read: 'bad' }, 'another state'); assert.deepEqual(await lines(await done()), [`${none}${look}, and when nothing is red ${make}`], 'nobody has asked them about this state'); }
+      assert.deepEqual(await lines(await done(), 'you'), [`Next: ${(await nextStep(p, await done())).text}`], 'the person reads the same as in the studio');
+      await knows(kept, { read: 'ok', loud: 'open', still: 'open' }); assert.deepEqual(await lines(await done()), [`${none}${make}`], 'the loudness is measured in the draft');
+      await knows(kept, { loud: 'bad' }); assert.deepEqual(await lines(await done()), [`Next: Nothing is exported while a check is red, here loud. ${look} says where and what helps, then ${make}`], 'the voice is off');
+      await knows(kept, { read: 'bad', safe: 'bad', loud: 'open' }); assert.deepEqual(await lines(await done()), [`Next: Nothing is exported while a check is red, here read and safe. ${look} says where and what helps, then ${make}`]);
+      // The same for whoever works ahead. That command draws both formats.
+      const ahead = async () => (await lines(await rows('open')())).at(-1)!.replace(/^If .*? them: /, ''); assert.equal(await ahead(), 'Nothing is exported while a check is red, here read and safe (tall). npx studio check mini says where and what helps, then npx studio export mini --ahead');
+      rmSync(kept); await knows(wide, { kit: 'bad' }); assert.match(await ahead(), /here kit \(wide\)\. /); await knows(kept, { kit: 'bad' }); assert.match(await ahead(), /here kit \(tall\) and kit \(wide\)\. /);
+      rmSync(kept); rmSync(wide); assert.equal(await ahead(), 'npx studio export mini --ahead');
+    } finally { for (const f of [kept, wide]) rmSync(f, { force: true }); }
+  });
+
   it('look gives a sheet of the film or single seconds, and says where the files are', async () => {
     const sheet = await runCommand('look', { film: 'mini' }, ctx(t.root)), one = await runCommand('look', { film: 'mini', at: [1.5], format: 'wide' }, ctx(t.root));
     good(sheet.pictures); good(one.pictures); assert.equal(one.pictures!.length, 1);
@@ -673,6 +815,21 @@ describe('commands: pictures and sound', { timeout: 600_000 }, () => {
     const cut = await runCommand('look', { film: 'mini', at: [1.5] }, ctx(t.root)); rmSync(read); assert.match(cut.text, /^Red in check 8: 1\.5 s: the right edge of its card cuts off "Vorgänge" in the photo "screen"\./m, cut.text); assert.match(cut.text, /^Fix: .*soft: 90/m); assert.doesNotMatch(cut.text, /Not red.*cuts off/);
     // The other format in the same language, not in the main one.
     const english = await runCommand('look', { film: 'mini', at: [1.5], lang: 'en', mode: 'page' }, ctx(t.root)); assert.match(english.text, /npx studio look mini --at 1\.5 --lang en --mode page --format wide\n/);
+  });
+
+  // The line was simply gone there, and only the eye found it. And whoever repairs the page after the last export needs another one, some minutes long.
+  it('look as the page draws it says what is left out, and when the page has to be in order', async () => {
+    const ask = async (o: object) => { const r = await runCommand('look', { film: 'mini', ...o }, ctx(t.root)); assert.ok(r.ok, r.text); return r.text; }, file = join(t.dir, 'scenes', 's02.js'), code = readFile(file), left = /k\.pointer/, first = /^Bring the page into order before the last export: /m;
+    const page = await ask({ mode: 'page' }); assert.match(page, first);
+    assert.match(page, /^On the page the line of k\.pointer in scenes\/s02\.js \(line 13\) is left out, because it points at words that stand there as normal text\. If it has to stay, draw it with k\.line\.$/m);
+    for (const o of [{}, { scene: 's02' }]) { const film = await ask(o); assert.doesNotMatch(film, left); assert.doesNotMatch(film, first); }
+    assert.doesNotMatch(await ask({ scene: 's01', mode: 'page' }), left, 'only what is in the pictures');
+    try {
+      // Inside of a card the words stay, and so do the lines that point at them. A comment draws nothing.
+      const [before, after] = code.split(/^ *k\.pointer\(.*$/m) as [string, string], draw = 'k.pointer([[0, 0], [0, 90]], 1, 6, k.color.accent2);';
+      writeFileSync(file, `${before}    k.card(f, { w: 300, h: 200, fill: k.color.card }, () => { ${draw} });      // k.pointer(…) is only a word here${after}`); assert.doesNotMatch(await ask({ scene: 's02', mode: 'page' }), left);
+      writeFileSync(file, `${before}    ${draw}\n    const { pointer } = k; pointer([[0, 0], [0, 90]], 1, 6, k.color.accent2);${after}`); assert.match(await ask({ scene: 's02', mode: 'page' }), /^On the page the lines of k\.pointer in scenes\/s02\.js \(line 13, 14\) are left out, because they point at words .* If they have to stay, draw them with k\.line\.$/m);
+    } finally { writeFileSync(file, code); }
   });
 
   it('sound says in numbers what an assistant cannot hear', async () => {
@@ -735,11 +892,28 @@ describe('commands: pictures and sound', { timeout: 600_000 }, () => {
     const moved = await runCommand('op', { film: 'mini', ops: [{ do: 'set', at: 'moves/s02.field/tall/y', to: 1000 }] }, ctx(t.root)); assert.match(moved.text, /npx studio stills mini --scene s02/); assert.doesNotMatch(moved.text, /--scene s01/);
     n = events().length;
     const photo = await runCommand('shoot', { film: 'mini', ids: ['kopf'] }, ctx(t.root)); assert.ok(photo.ok, photo.text); good(photo.pictures); assert.equal(events().length, n + 1);
-    assert.match(photo.text, /^kopf: kopf\.png, 1280 x \d+, not used in a scene yet\. Its words: "Übersicht" \(no fact named\)$/m); assert.match(photo.text, /^Name the fact for kopf in assets\/shots\.json/m); assert.match(photo.text, /"hide"/);
+    assert.match(photo.text, /^kopf: kopf\.png, 1280 x \d+, not used in a scene yet\. Its words: "Übersicht" \(no fact named\)\.$/m); assert.match(photo.text, /^Name the fact for kopf in assets\/shots\.json/m); assert.match(photo.text, /"hide"/);
     const none = await runCommand('shoot', { film: 'mini', ids: ['fuss'] }, ctx(t.root)); assert.equal(none.ok, false); assert.equal(events().length, n + 1, 'nothing happened, so there is nothing to log');
     // Without words there is nothing to prove, and a page that does not fit into its window is only seen by whoever compares. A photo that nothing shows any more would lie there for good.
     writeFileSync(join(t.dir, 'assets', 'alt.png'), screen(8, 8)); const others = await runCommand('shoot', { film: 'mini', ids: ['grund', 'breit'] }, ctx(t.root)); assert.ok(others.ok, others.text);
     assert.match(others.text, /^grund: grund\.png, 300 x 100, not used in a scene yet\.$/m); assert.doesNotMatch(others.text, /^Name the fact/m); assert.match(others.text, /^Not complete: "breit" shows only 640 of 900 pixels/m); assert.doesNotMatch(others.text, /Not complete: "grund"/); assert.match(others.text, /^Not used any more: alt\.png\. /m);
+  });
+
+  // "used in s04" sent the reader to a scene that has only a text, an icon or a mode with the same name.
+  it('a photo counts as used where it is drawn, not where the same word stands', async () => {
+    for (const [code, ids] of [
+      ["k.put('mails', 0, 0, 900);", 'mails'], ['k.crop("mails", [], 1, 1); k.rows(`words`, X, 0, 0, 1, 1); k.frame(\n  \'phone\', p, 0, 0);', 'mails phone words'],
+      ["k.icon('search', 0, 0); k.type('search', k.mo('search', t)); k.typed(\"search\", 1); k.at('search'); if (k.mode === 'page' || k.mode !== 'film') k.fill();", ''], ["// like k.put('mails', 0, 0)\n/* k.put('page') */ k.bg();", ''],
+      // The name comes out of a list or a call of the scene itself.
+      ["const PHOTO = 'mails', ROWS = [['page', 3], ['search', 4]];\nk.put(PHOTO, 0, 0); k.icon('phone', 0, 0); k.type('words', m);", 'mails page search'], ["const tile = (photo, x) => k.put(photo, x, 0, 10);\ntile('mails', 3); if (k.mode === 'page') k.put(k.pick('phone', 'words'), 1, 2);", 'mails phone words'], ["k.put(t < 2 ? 'mails' : \"page\", 0, 0);", 'mails page'],
+      ["const { put } = k;\nput('mails', 0, 0);", 'mails'], ["const ICONS = ['mails'];\nk.put('page', 0, 0); ICONS.map(x => k.icon(x, 0, 0));", 'page'],
+    ] as const) assert.deepEqual(['mails', 'page', 'phone', 'search', 'words'].filter(id => draws(code, id)).join(' '), ids, code);
+    // The help names all that such an entry may have, because the reader of shots.json refuses the rest.
+    const { about } = command('shoot'), list = join(t.dir, 'assets', 'shots.json'), old = readFile(list), refused = async (more: object) => { writeFileSync(list, JSON.stringify({ version: 1, shots: [{ id: 'x', url: 'x.html', size: [1, 1], scale: 1, ...more }] })); return (await runCommand('shoot', { film: 'mini' }, ctx(t.root))).text; };
+    try {
+      const fields = /An entry can have (.+?)\./.exec(await refused({ other: 1 }))![1]!.split(', '), steps = [...(await refused({ steps: [{ other: 1 }] })).split('A step is ')[1]!.matchAll(/"(\w+)": /g)].map(m => m[1]!);
+      assert.ok(fields.length >= 10 && steps.length === 5, `${fields} ${steps}`); for (const x of [...fields, ...steps, 'build']) assert.match(about, new RegExp(`"${x}"`), x);
+    } finally { writeFileSync(list, old); }
   });
 
   // Both were found by following the advice word for word: one sent the reader to a scene without a fault, the other to a place that the app covers.
@@ -782,7 +956,9 @@ describe('commands: pictures and sound', { timeout: 600_000 }, () => {
 
 describe('commands: checks, draft and review', { timeout: 900_000 }, () => {
   let t: TestRoot;
-  before(async () => { t = await makeRoot(); });
+  /** The photo of the test film says nothing. With that nothing in it is red. */
+  const named = (r: TestRoot) => change<{ assets: { fact?: string }[] }>(join(r.dir, 'assets', 'assets.json'), a => { a.assets[0]!.fact = 'none'; });
+  before(async () => { t = await makeRoot(); named(t); });
   after(() => t.done());
   const events = (): StudioEvent[] => readEvents(t.root, 'mini'), run = (name: string, input: object, who: Ctx['who'] = 'claude-code') => runCommand(name, { film: 'mini', ...input }, ctx(t.root, who));
   const first = (r: Result): string => r.text.split('\n')[0]!, scene = () => join(t.dir, 'scenes', 's02.js');
@@ -829,15 +1005,62 @@ describe('commands: checks, draft and review', { timeout: 900_000 }, () => {
     } finally { await film.done(); }
   });
 
+  // An export draws for minutes. What is red without a film has to be said before that, for both formats.
+  it('an export of a film that is red already draws nothing', async () => {
+    const no = await run('export', { format: 'tall' }); assert.equal(no.ok, false); assert.match(no.text, /the plan/); assert.match(no.text, /Only the person can do this/); assert.doesNotMatch(no.text, /red already/, 'what the person has to do comes before the checks');
+    const code = readFile(scene()), n = events().length, said: string[] = []; writeFileSync(scene(), code.replace(/draw\(t, k\)\s*\{/, '$& k.fill(40, 40, 120, 120, 0, "#ff00aa");'));
+    try {
+      const r = await runCommand('export', { film: 'mini', ahead: true }, ctx(t.root, 'copilot', said)), d = r.data as { code: string; text: string; fix: string; checks: { format: string }[] };
+      assert.equal(r.ok, false); assert.match(first(r), /^FAILED: This is red already, before anything is drawn: tall \d green, 1 red \(kit\), 2 open \(loud, still\); wide \d green, 1 red \(kit\), 2 open \(loud, still\)\.$/); assert.match(r.text, /Nothing was exported\. .*npx studio look mini/);
+      assert.equal(r.text.match(/^ 5 RED .*brand kit/gm)?.length, 2); assert.match(r.text, /#ff00aa[\s\S]*?Fix: /i); assert.doesNotMatch(r.text, /^ ?\d+ (ok|open) /m, 'only what is red'); assert.equal(r.pictures?.length, 2); assert.match(r.text, /\nNext: /);
+      assert.ok(!readdirSync(join(t.dir, 'out')).some(f => /draft/.test(f))); assert.ok(said.length && !said.some(x => /pictures|Opening/.test(x)), said.join('\n')); assert.equal(events().length, n + 1); assert.match(events().at(-1)!.text, /^Checked before an export \(de\): tall .*Nothing was exported$/);
+      assert.deepEqual([d.code, d.text, d.checks.map(x => x.format)], ['red-already', first(r).replace('FAILED: ', ''), ['tall', 'wide']], 'the studio page waits for a draft after "check-failed"');
+    } finally { writeFileSync(scene(), code); }
+    // Without an MP4 check 6 is red only if the voice is off. What it says about a draft of this film is about that one file, and a new export can repair it.
+    const plan = readFile(join(t.dir, 'edit.json')), red = [{ n: 6, id: 'loud', name: '', state: 'bad', found: '', items: [] }] satisfies Check[]; assert.deepEqual([redBefore({ checks: red }).length, redBefore({ checks: red, draft: {} as Draft }).length], [1, 0]);
+    change<Edit>(join(t.dir, 'edit.json'), e => { e.volume.voice = 0; });
+    try { const r = await run('export', { format: 'tall', ahead: true }); assert.match(first(r), /^FAILED: This is red already, before anything is drawn: tall \d green, 1 red \(loud\), 1 open \(still\)\.$/); assert.match(r.text, /^ 6 RED [\s\S]*Fix: .*volume\/voice 1/m); assert.ok(!readdirSync(join(t.dir, 'out')).some(f => /draft/.test(f))); } finally { writeFileSync(join(t.dir, 'edit.json'), plan); }
+  });
+
   it('export makes a draft, checks exactly this file and leaves one line in the log', async () => {
-    const no = await run('export', { format: 'tall' }); assert.equal(no.ok, false); assert.match(no.text, /the plan/); assert.match(no.text, /Only the person can do this/);
-    const made = await run('new', { film: 'kurz', from: 'empty' }); assert.ok(made.ok, made.text);                                                 // three seconds are long enough for this
-    const log = (): StudioEvent[] => readEvents(t.root, 'kurz'), n = log().length, said: string[] = [], r = await runCommand('export', { film: 'kurz', format: 'tall', ahead: true }, ctx(t.root, 'copilot', said)), file = join(t.root, 'projects', 'kurz', 'out', 'kurz-tall-de-draft.mp4');
-    assert.ok(existsSync(file), r.text); assert.ok(r.text.includes('projects/kurz/out/kurz-tall-de-draft.mp4')); assert.match(r.text, /^ ?6 ok .*-1[34]\.\d LUFS/m); assert.match(r.text, /Made ahead, without .*the plan.*npx studio check kurz/);
-    assert.equal(r.ok, !/ RED /.test(r.text)); assert.match(first(r), r.ok ? /^The draft is there: tall/ : /^FAILED: the draft is there/);
-    assert.equal((JSON.parse(readFile(file.replace('.mp4', '.checks.json'))) as { print: string }).print, (JSON.parse(readFile(file.replace('.mp4', '.json'))) as { print: string }).print);
-    assert.equal(log().length, n + 1); assert.equal(log().at(-1)!.role, 'cuts'); assert.equal(log().at(-1)!.who, 'copilot'); assert.ok(said.some(x => /pictures/.test(x)));
-    const later = await run('op', { film: 'kurz', ops: [{ do: 'set', at: 'volume/music', to: 0.33 }] }); assert.match(later.text, /The draft \(tall, de\) shows the film from before/);
+    const g = await makeRoot(), out = join(g.dir, 'out'), kept = join(out, 'mini-tall-de.checks.json'), log = (): StudioEvent[] => readEvents(g.root, 'mini'), file = join(out, 'mini-tall-de-draft.mp4'); named(g);
+    try {
+      const go = async (said: string[], stop?: AbortController) => runCommand('export', { film: 'mini', format: 'tall', ahead: true }, { ...ctx(g.root, 'copilot'), say: line => { said.push(line); if (/^Opening/.test(line)) stop?.abort(); }, ...(stop ? { signal: stop.signal } : {}) });
+      // What the checks have said about exactly this state is not asked again. Only an old "no" is, because a still may have been approved since.
+      const knows = async (state: 'ok' | 'bad') => { mkdirSync(out, { recursive: true }); writeFileSync(kept, toText({ made: await sourcePrint(readProject(g.root, 'mini'), 'de', 'tall'), at: '', checks: [{ n: 9, id: 'still', name: 'x', state, found: '', items: [] }] })); };
+      await knows('ok'); const quick: string[] = [], halted = await go(quick, new AbortController()); assert.equal(halted.ok, false); assert.match(halted.text, /Stopped/); assert.ok(!quick.some(x => /^Checking/.test(x)), quick.join('\n')); assert.equal(log().length, 0);
+      await knows('bad'); const said: string[] = [], r = await go(said); assert.match(said[0]!, /^Checking "Mini" \(tall, de\) before anything is drawn/);
+      assert.ok(r.ok, r.text); assert.match(first(r), /^The draft is there: tall 9 green, 1 open \(still\)\.$/); assert.ok(r.text.includes('projects/mini/out/mini-tall-de-draft.mp4')); assert.match(r.text, /^ ?6 ok .*-1[34]\.\d LUFS/m); assert.match(r.text, /Made ahead, without .*the plan.*npx studio check mini/); assert.match(r.text, /^If there is a product page, or will be one: .*before the person approves this film: npx studio look mini --mode page\. .* makes the film old as well\.$/m);
+      assert.equal((JSON.parse(readFile(file.replace('.mp4', '.checks.json'))) as { print: string }).print, (JSON.parse(readFile(file.replace('.mp4', '.json'))) as { print: string }).print);
+      assert.equal(log().length, 1); assert.equal(log()[0]!.role, 'cuts'); assert.equal(log()[0]!.who, 'copilot'); assert.ok(said.some(x => /pictures/.test(x)));
+      const later = await runCommand('op', { film: 'mini', ops: [{ do: 'set', at: 'volume/music', to: 0.33 }] }, ctx(g.root)); assert.match(later.text, /The draft \(tall, de\) shows the film from before\. When you are done with all changes: npx studio check mini --format tall, and when nothing is red npx studio export mini --format tall$/m);
+    } finally { await g.done(); }
+  });
+
+  // Seen once: the page was built while the film was being changed. Its stamp fits the film of today, the MP4 in it is the one from before, and only its checks were asked for.
+  it('whoever works ahead builds a page with an older film again, and only checks one that shows the film of today', async () => {
+    const w = await makeRoot(), at = (...names: string[]): string => join(w.dir, ...names), p = () => readProject(w.root, 'mini'), put = (file: string, data: string | Buffer | object): string => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, typeof data === 'string' || Buffer.isBuffer(data) ? data : JSON.stringify(data)); return file; };
+    const green = (...ids: string[]) => ids.map(id => ({ id, name: id, state: 'ok', found: '', items: [] })), says = async (): Promise<string> => (await nextLine(ctx(w.root), p())).split('\nIf the person has asked you to go on without them: ')[1]!, words = (text: string) => ({ text, fact: 'none' });
+    try {
+      put(at('brief.md'), readFile(at('brief.md')).replace('place-wide: website\n', '')); assert.ok((await runCommand('op', { film: 'mini', ops: [{ do: 'set', at: 'languages', to: ['de'] }] }, ctx(w.root))).ok); for (const s of ['s01', 's02']) put(at('stills', `${s}.tall.png`), screen(90, 160));
+      const draft = async (bytes: string): Promise<string> => { const file = put(at('out', 'mini-tall-de-draft.mp4'), bytes), print = await printFile(file); put(file.replace('.mp4', '.json'), { print, made: await sourcePrint(p(), 'de', 'tall'), format: 'tall', lang: 'de', at: new Date().toISOString() }); put(file.replace('.mp4', '.checks.json'), { print, checks: green('start', 'beat', 'pace', 'read', 'kit', 'loud', 'order', 'safe', 'still', 'facts') }); return bytes; };
+      /** What a build leaves behind: the page with the film that was there, and what it was made from. */
+      const built = async (film: string | null, sections: object[]): Promise<void> => {
+        const page = { version: 1, lang: 'de', title: words('Alles an einem Ort.'), description: words('Alles an einem Ort.'), legal: [], sections: [{ id: 'start', kind: 'hero', title: words('Alles an einem Ort.') }, ...sections] }; put(at('page.json'), page); rmSync(at('site'), { recursive: true, force: true });
+        put(at('site', 'dist', 'index.html'), '<h1>x</h1>'); if (film) put(at('site', 'dist', 'media', 'mini-tall-de-0123456789.mp4'), film);
+        put(at('out', 'page.build.json'), { made: print(page), film: print([await sourcePrint(p(), 'de', 'tall'), await sourcePrint(p(), 'de', 'wide')]), parts: print([]) });
+      }, checked = async (red = ''): Promise<string> => put(at('out', 'page.checks.json'), { print: (await pagePrint(p())).print, checks: green('facts', 'links', 'calm', 'order', 'narrow', 'cover', 'access', 'weight').map(c => (c.id === red ? { ...c, state: 'bad', found: '2 beats', items: [{ text: 'Beat 1 shows no words.' }] } : c)) });
+      const show = { id: 'film', kind: 'film', title: words('Der Film'), describe: 'Der ganze Film' }, old = await draft('from before'), again = 'The product page still shows the film from before. npx studio site mini build --ahead'; await addEvent(w.root, 'mini', { who: 'claude-code', role: 'review', do: 'review answer de.tall', to: { round: 1, verdict: '', faults: [] }, text: 'Reviewer' });
+
+      await built(old, [show]); await checked(); assert.match(await says(), /^everything that can be made before that is there\. .*the film \(tall, de\) and the product page\.$/);
+      const now = await draft('from today'); assert.equal(await says(), again, 'its checks are green, but for the film from before'); rmSync(at('out', 'page.checks.json')); assert.equal(await says(), again);
+      await built(null, [show]); assert.equal(await says(), again.replace('still shows the film from before', 'was built without the film'), 'there was none at that moment');
+      await built(now, [show]); assert.equal(await says(), 'The product page has not been checked yet. npx studio site mini check'); await checked(); assert.match(await says(), /^everything that can be made/);
+      await checked('order'); assert.equal(await says(), 'The product page has a check that is not green. "order" (2 beats): Beat 1 shows no words. When that is done: npx studio site mini build --ahead, and after that npx studio site mini check', 'the checks look at the built page');
+      // The same after an export that has made the same file once more. Without a film on the page there is nothing to say about it.
+      put(at('out', 'page.checks.json'), { print: 'of the page from before', checks: [] }); assert.equal(await says(), 'The product page shows the film as it is now, only its checks have to run again. npx studio site mini check');
+      await built(null, []); assert.equal(await says(), 'The checks belong to another version of the product page. npx studio site mini check');
+    } finally { await w.done(); }
   });
 
   it('the reviewer sees no code', async () => {
@@ -891,8 +1114,15 @@ Verdict: Ein Text ist nicht lesbar.`;
     const second = await run('review', { format: 'tall' }), { dir } = second.data as { dir: string };
     assert.match(second.text, /round 2 of 2/); assert.match(dir, /tall-de-2$/); assert.match(readFile(join(dir, 'film.md')), /Reported in round 1[\s\S]*abgeschnitten/); assert.match(readFile(join(dir, 'task.md')), /What was reported in round 1/);
     const last = await run('review', { format: 'tall', answer: 'Nichts spricht dagegen, diesen Film zu zeigen.' }); assert.ok(last.ok, last.text); assert.match(last.text, /no faults/); assert.match(last.text, /last round/);
-    for (const input of [{}, { answer: 'Noch etwas.' }]) { const third = await run('review', { format: 'tall', ...input }); assert.equal(third.ok, false); assert.equal((third.data as { code: string }).code, 'enough'); assert.match(third.text, /person/); }
-    await addNote(t.root, 'mini', 'Bitte noch ein Blick auf den Schluss.');
+    // The limit stops new rounds, not the record of what somebody has said.
+    const opens = 'Two new rounds open when the person writes a note, approves a film or takes an approval back', third = await run('review', { format: 'tall' }); assert.equal(third.ok, false); assert.equal((third.data as { code: string }).code, 'enough'); assert.ok(third.text.includes(opens), third.text);
+    const n = events().length, more = await run('review', { format: 'tall', answer: '3 | s02 | Der Knopf fehlt | sure | must | Knopf zeigen' }), late = events().at(-1)!; assert.ok(more.ok, more.text); assert.equal(events().length, n + 1); assert.equal(late.do, 'review answer de.tall'); assert.match(late.text, /^Reviewer, after the last round \(tall, de\): 1 fault\.\n3 s, s02: Der Knopf fehlt/);
+    assert.match(more.text, /^This is in the log as well, .*1 fault, 1 of them "must" or "sure"/); assert.match(more.text, /Der Knopf fehlt/); assert.ok(more.text.includes(opens)); assert.doesNotMatch(more.text, /round 3|Then export again and start/); assert.equal((await run('review', { format: 'tall' })).ok, false, 'it opens no new round');
+    // Nobody looks again by itself, so the person has to hear that the film is another one by now.
+    const over = async () => /^Both rounds with fresh eyes are used up .*$/m.exec((await run('show', {})).text)?.[0]; assert.equal(await over(), undefined, 'the film is still the one that was looked at');
+    await run('op', { ops: [{ do: 'set', at: 'volume/music', to: 0.41 }] }); assert.equal(await over(), `Both rounds with fresh eyes are used up (tall, de), and the film has changed since. Say so to the person. ${opens}.`);
+    const log = join(t.dir, 'events.jsonl'), whole = readFile(log); writeFileSync(log, whole.replace(/,"made":"[^"]+"/g, '')); assert.ok(await over(), 'a log from before says it by its changes'); writeFileSync(log, `${whole.split('\n').slice(0, late.n).join('\n')}\n`.replace(/,"made":"[^"]+"/g, '')); assert.equal(await over(), undefined); writeFileSync(log, whole);
+    await addNote(t.root, 'mini', 'Bitte noch ein Blick auf den Schluss.'); assert.equal(await over(), undefined);
     assert.equal(roundOf(readProject(t.root, 'mini'), 'tall', 'de'), 1, 'the person has decided something, so it begins again');
   });
 

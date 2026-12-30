@@ -2,36 +2,38 @@
 // One stage for the film: the hero, the pinned scenes, or both in one take. What moves is in film/scroll.ts, everything here is complete without it.
 import type { For, Take } from '../../../data.ts';
 import { AROUND } from '../../../geometry.ts';
-import { whole } from '../lib/utils.ts';
+import { head, own, whole } from '../lib/utils.ts';
 import { SIZE } from '../../../../engine/types.ts';
 import Actions from './Actions.astro';
 import Still from './Still.astro';
 
 interface Props { take: Take }
-const { take } = Astro.props, { claim, beats, frame, film } = take, wins = ['wide', 'tall'] as const;
-const words = (x: { free: For<number>; widest: number }) => `--wide-free:${x.free.wide};--tall-free:${x.free.tall};--widest:${x.widest}`;
+const { take } = Astro.props, { claim, beats, frame, film, note } = take, wins = ['wide', 'tall'] as const;
+const words = (x: { free: For<number>; widest: number; over?: For<number> }) => `--wide-free:${x.free.wide};--tall-free:${x.free.tall};--widest:${x.widest}${x.over ? `;--wide-over:${x.over.wide};--tall-over:${x.over.tall}` : ''}`;
 const place = wins.map(w => {
-  const { format, place: { zoom, at, to }, room } = frame[w], { w: W, h: H } = SIZE[format], [mx, my] = AROUND[format];
-  return Object.entries({ w: W, h: H, zoom, ax: at[0], ay: at[1], tx: to[0], ty: to[1], mx, my, room, ground: take.ground[w] }).map(([k, v]) => `--${w}-${k}:${v}`).join(';');
+  const { format, place: { zoom, at, to }, room, soft } = frame[w], { w: W, h: H } = SIZE[format], [mx, my] = AROUND[format];
+  return Object.entries({ w: W, h: H, zoom, ax: at[0], ay: at[1], tx: to[0], ty: to[1], mx, my, room, ...Object.fromEntries(soft.map(side => [side, take.ground[w]])) }).map(([k, v]) => `--${w}-${k}:${v}`).join(';');
 }).join(';');
 const zoom = { wide: frame.wide.place.zoom, tall: frame.tall.place.zoom }, start = claim ? take.ids[0] : undefined;
 ---
-<div class:list={['take', take.dark && 'dark', beats.length > 0 && 'pinned']} data-take={take.ids.join(' ')} data-film={film && JSON.stringify({ ...film, frame })} style={`${place};--screens:${take.screens}`}>
+<div class:list={['take own', take.dark && 'dark', beats.length > 0 && 'pinned', wins.some(w => frame[w].soft.length > 0) && 'soft', note && take.noteAt && `note-${take.noteAt}`]} data-take={take.ids.join(' ')} data-film={film && JSON.stringify({ ...film, frame })} style={`${own(take)};${place};--screens:${take.screens}`}>
   {claim && <div class="claim" id={start} style={words(claim)}>
-    <h1>{claim.title}</h1>
+    {claim.name && <p class="name">{claim.name}</p>}
+    <h1 set:html={head(claim.title)} />
     {claim.text && <p class="lead" set:html={whole(claim.text)} />}
+    {note && take.noteAt === 'words' && <p class="note">{note}</p>}
     <Actions list={claim.actions} />
   </div>}
   {film && <div class="stage">
     <canvas aria-hidden="true"></canvas>
     {take.describe && <p class="sr-only">{take.describe}</p>}
-    {claim?.first && <div class="frame now"><Still still={claim.first} last={claim.last} zoom={zoom} first />{take.note && <p class="note">{take.note}</p>}</div>}
-    {beats.map((b, i) => <section class:list={['frame', 'beat', b.alone && 'alone', !claim && !i && 'now']} data-at={b.at}>
+    {claim?.first && <div class="frame now"><Still still={claim.first} last={claim.last} zoom={zoom} first />{note && <p class="note">{note}</p>}</div>}
+    {beats.map((b, i) => <section class:list={['frame', 'beat', b.alone && 'alone', b.alone && !b.over && 'bare', !claim && !i && 'now']} data-at={b.at}>
       <Still still={b.still} zoom={zoom} />
-      <div class="words" style={words(b)}><h2>{b.title}</h2>{b.text && <p class="lead" set:html={whole(b.text)} />}</div>
-      {take.note && !b.alone && <p class="note">{take.note}</p>}
+      <div class="words" style={words(b)}><h2 set:html={head(b.title)} />{b.text && <p class="lead" set:html={whole(b.text)} />}{note && !b.alone && <p class="note">{note}</p>}</div>
+      {note && !b.alone && <p class="note">{note}</p>}
     </section>)}
   </div>}
   {beats.length > 0 && <div class="travel"></div>}
-  {beats.map((b, i) => <i class="anchor" id={b.id} style={`--stop:${b.stop};--n:${i};--of:${beats.length}`}></i>)}
+  {beats.map((b, i) => <i class:list={['anchor', b.alone && !b.over && 'short']} id={b.id} style={`--stop:${b.stop};--n:${i};--of:${beats.length}`}></i>)}
 </div>

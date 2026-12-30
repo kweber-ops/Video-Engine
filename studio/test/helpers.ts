@@ -28,6 +28,11 @@ export async function makeRoot(fixture: 'mini' | 'empty' = 'mini'): Promise<Test
   return { root, film: 'mini', dir, home, done: async () => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) };
 }
 
+/** Takes the kits of this repository instead of the one of the tests: the film that belongs to it names one of them. */
+export function kitsInto(root: string): void {
+  for (const x of ['brand', 'brands']) { const from = join(import.meta.dirname, '..', '..', x); if (existsSync(from)) cpSync(from, join(root, x), { recursive: true }); }
+}
+
 /** Speaks every line as one short tone per word, so that no test needs a real voice. Each word lasts 0.3 s, with a pause of 0.05 s. */
 export function writeVoice(root: string, lang: Lang, only?: string[]): void {
   const p = readProject(root, 'mini'), timing: Timing = p.timing[lang] ?? { version: 1, lang, voice: p.voice[lang]!, lines: {} };

@@ -11,6 +11,7 @@ export default {
 
     k.bg(k.color.paper);
     k.glow(app.x, app.y, 900, k.color.accent2, 0.22);
+    k.logo(k.mo('s01.sign', t), 64, false, true);
     k.type('click', k.mo('s02.click', t), { ...line, with: 'done' });
     k.type('done', k.mo('s02.done', t), { ...line, with: 'click' });
     k.card(app, { w: W, h: H, fill: k.color.card, r: 40, shadow: true }, () => {

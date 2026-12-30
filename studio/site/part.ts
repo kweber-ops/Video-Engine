@@ -1,5 +1,5 @@
 // Parts from 21st.dev: takes one in together with its papers, and says what has to be changed before the page may use it.
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseSync } from 'vite';
 import { ownFile } from '../commands/typed.ts';
@@ -11,6 +11,8 @@ import { licenceLine, licenceOf } from './licence.ts';
 import { reaches, type Node } from './reach.ts';
 
 export const partFile = (p: Project, name: string): string => join(p.dir, 'site', 'parts', `${name}.tsx`);
+/** How the rows of an entry in THIRD_PARTY.md are called, in the language of the page: the file, where it comes from, who made it, its licence, and what was changed. */
+export const rowsIn = (lang: string): string[] => (lang === 'de' ? ['Datei', 'Quelle', 'Urheber', 'Lizenz', 'Änderungen'] : ['File', 'Source', 'Author', 'Licence', 'Changes']);
 
 // ---- what does not belong into the page of a brand
 
@@ -98,6 +100,15 @@ async function readOne(url: string): Promise<string | null> {
   return r.text();
 }
 
+/** The address of a part from 21st.dev, in its code or in its papers. */
+export const addressIn = (text: string): string | undefined => /https:\/\/21st\.dev\/@[\w.-]+\/components\/[\w-]+/.exec(text)?.[0];
+/** The addresses of the parts whose code lies there although the page does not show them any more, and no part that it shows takes them in. */
+export function idleParts(p: Project, shown: string[]): string[] {
+  const home = join(p.dir, 'site', 'parts'), read = new Set<string>(), from = (files: string[]): string[] => files.flatMap(f => addressIn(readFileSync(f, 'utf8')) ?? []); if (!existsSync(home)) return [];
+  for (const file of shown.map(x => real(partFile(p, x)))) { read.add(file); partIssues(file, undefined, real(home), read); }
+  const used = from([...read]); return from(readdirSync(home).filter(f => f.endsWith('.tsx')).map(f => real(join(home, f))).filter(f => !read.has(f))).filter(x => !used.includes(x));
+}
+
 export async function addPart(p: Project, o: { address: string; code: string; name?: string; read?(url: string): Promise<string | null> }): Promise<{ file: string; licence: string; todo: string[] }> {
   const m = /^https:\/\/21st\.dev(\/@[\w.-]+\/components\/[\w-]+)\/?$/.exec(o.address.trim());
   if (!m) throw new StudioError('bad-address', `"${o.address}" is not the address of a part. It looks like https://21st.dev/@author/components/name.`);
@@ -112,10 +123,12 @@ export async function addPart(p: Project, o: { address: string; code: string; na
   const code = body(readFileSync(from, 'utf8')), file = partFile(p, name), papers = join(p.dir, 'THIRD_PARTY.md');
   if (existsSync(file) && resolve(file) !== from && body(readFileSync(file, 'utf8')) !== code) throw new StudioError('part-exists', `site/parts/${name}.tsx is already there and is different. Nothing was changed.`, `Take another name with --name, or give the file itself: --code projects/${p.film}/site/parts/${name}.tsx`);
 
-  const old = existsSync(papers) ? readFileSync(papers, 'utf8').replace(/\r\n/g, '\n') : `# Parts from other people on the page "${p.script.title}"\n\nThe page "Lizenzen" shows this list. Describe under "Changes" what you have changed, in the language of the page.\n`;
-  // What somebody has written into the entry by hand stays: the changes, the copyright line.
-  const entries = old.split(/^(?=## )/m), mine = entries.findIndex(e => e.includes(`<${address}>`)), kept = (entries[mine]?.match(/^- .*$/gm) ?? []).filter(x => !/^- (File|Source|Author|Licence):/.test(x)); if (!kept.some(x => x.startsWith('- Changes:'))) kept.push('- Changes: ');
-  const entry = `## ${title}\n\n- File: \`site/parts/${name}.tsx\`\n- Source: <${address}>\n- Author: ${who ? `[${author}](${who[2]})` : author}\n- Licence: ${licence}\n${kept.join('\n')}\n`;
+  // The page shows these rows as they stand here, so they are written in its language.
+  const page = join(p.dir, 'page.json'), lang = existsSync(page) ? readJson<{ lang: string }>(page).lang : p.script.lang, german = lang === 'de', [own, source, maker, terms, changes] = rowsIn(lang);
+  const old = existsSync(papers) ? readFileSync(papers, 'utf8').replace(/\r\n/g, '\n') : `# Parts from other people on the page "${p.script.title}"\n\nThe page "Lizenzen" shows this list. Describe under "${changes}" what you have changed, in the language of the page.\n`;
+  // What somebody has written into the entry by hand stays: its title, the changes, the copyright line.
+  const entries = old.split(/^(?=## )/m), mine = entries.findIndex(e => e.includes(`${address}>`) || e.includes(`${address})`)), kept = (entries[mine]?.match(/^- .*$/gm) ?? []).filter(x => !/^- (File|Datei|Source|Quelle|Author|Urheber|Licence|Lizenz):/.test(x)); if (!kept.some(x => /^- (Changes|Änderungen):/.test(x))) kept.push(`- ${changes}: `);
+  const entry = `${entries[mine]?.split('\n')[0] ?? (german ? `## Baustein „${name}“` : `## Part "${name}"`)}\n\n- ${own}: \`site/parts/${name}.tsx\`\n- ${source}: [${title} ${german ? 'auf' : 'on'} 21st.dev](${address})\n- ${maker}: ${who ? `[${author}](${who[2]})` : author}\n- ${terms}: ${licence}\n${kept.join('\n')}\n`;
   if (mine < 0) entries.push(`${entries.at(-1)!.endsWith('\n\n') ? '' : '\n'}${entry}`); else entries[mine] = entry + (mine < entries.length - 1 ? '\n' : '');
   mkdirSync(dirname(file), { recursive: true });
   await replaceFiles([[file, head + code], [papers, entries.join('')]]);

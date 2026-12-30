@@ -1,6 +1,6 @@
 # Status
 
-**Version 1.0.1, 30 December 2026.** Usable. Built and tested on Linux. Nobody has started it on Windows or macOS yet.
+**Version 1.1.0, 30 December 2026.** Usable. Built and tested on Linux. Nobody has started it on Windows or macOS yet.
 
 This file says honestly what is proven and what is not. It is brought up to date with every change of the engine, together with [CHANGELOG.md](CHANGELOG.md).
 
@@ -11,6 +11,8 @@ This file says honestly what is proven and what is not. It is brought up to date
 | Engine, scenes, movements | done | the same second gives the same picture in the studio, in the MP4 and on the page. Tests compare the pictures |
 | Export to MP4, tall and wide | done | the example film exported twice is the same file, byte for byte |
 | Voice, music, effects | done | loudness, clipping and the room for the voice are measured. **No person has listened to it yet** |
+| Ear for the voice (optional) | new | in a test with difficult lines it named 7 of 16 words that another speech recogniser did not understand, and 2 of 212 that the other one did. Tried on Linux only |
+| Ready-made films | new | made with `question`, `steps` and `compare`, in both formats: seven checks are green at once. Check 10 is red until your own words are in, and the other two wait for the export and for your yes |
 | Ten checks for the film, eight for the page | done | each has tests with good and bad films or pages |
 | Approvals with a PIN and a signature | done | tests try to get around them |
 | Studio page on the computer | done | opened in a real VS Code window |
@@ -18,11 +20,11 @@ This file says honestly what is proven and what is not. It is brought up to date
 | Product page | done | tested in Chromium only |
 | Claude Code | connected | rules, skills, reviewer, guard and all 15 tools are found, in the extension for VS Code. A stand-in answered in place of the real model |
 | GitHub Copilot | connected | the same, in the chat of VS Code. Also with a stand-in |
-| Parts from 21st.dev | done | two real parts are on the example page |
+| Parts from 21st.dev | done | two real parts were built into a page and checked. The example page has none any more |
 
 ## Tests
 
-On 30 December 2026, on Linux with Node 22.24.0: 859 tests in 24 files, all passed. `npm run typecheck` finds nothing. The 4 tests of `npm run test:way-out` passed as well: there another program draws the same scenes, and the pictures are compared.
+On 30 December 2026, on Linux with Node 22.24.0: 1,056 tests in 25 files, all passed. `npm run typecheck` finds nothing. The 4 tests of `npm run test:way-out` passed as well: there another program draws the same scenes, and the pictures are compared.
 
 `npm test` runs them all. Without `npx studio setup` the tests for voice and sound fail, and name this command.
 
@@ -32,18 +34,24 @@ An AI model that had not built the studio also followed only the README, with a 
 
 ## How good are the films?
 
-Judges who did not know who had made which film gave points from 1 to 10, in rounds of two to four judges. They were AI models that looked at the pictures and measured the sound, not people. Their answers are not in this repository.
+Judges who did not know who had made which film gave points from 1 to 10. They were AI models that looked at the pictures and measured the sound, not people. Their answers are not in this repository.
+
+The last round had four judges, and all eight films lay side by side. The request was a short one: a film of 15 seconds in which somebody asks a question and gets the answer with its source.
 
 | Film | Points |
 |---|---|
-| The example film, judged before it got the made-up brand of this repository | 8.1 and 8.0, and 7.2 in a round beside a newer version that comes with the next update (7.9) |
-| One short request, answered with this studio by the strongest AI model | 7.7 and 7.1 |
-| ... by one of middle strength | 6.8 and 5.7 |
-| ... by the smallest one | 6.5 |
+| The example film of this version, 23 seconds, judged with another brand | 8.5 |
+| The request, answered by an AI model of middle strength with the ready-made film `question` | 7.8 |
+| ... by the smallest model, also with `question` | 7.1 |
+| ... by the smallest model, with the studio as it was shortly before 1.0.0 | 6.7 |
+| ... by the middle model, with a still earlier studio, before the first comparison | 5.3 |
+| ... by the smallest model, with the same early studio | 3.8 |
+| Another request, a monthly report as the product. The middle model drew scenes of its own | 6.2 |
+| ... the smallest model bent `question` until it fitted | 5.1 |
 
-A round has its own scale: the same film gets other points beside other films. Before the last round of improvements the middle model got 5.1, and the smallest 3.6 and 4.2 for the same request.
+A round has its own scale: the same film gets other points beside other films. The example film got 7.9 to 8.1 in the rounds before, and the strongest model 7.7 and 7.1 for the short request, with that early studio. It has not tried the ready-made films yet.
 
-So both assistants have the same studio, but the model that you choose in them still makes a difference. Take the strongest one. The next versions lift the weaker ones further.
+What this means for you: where a ready-made film fits, the choice of the AI model matters much less than before. Where none fits it still makes a clear difference. Take the strongest one there, and look closely yourself.
 
 ## Not tested
 
@@ -71,12 +79,8 @@ So both assistants have the same studio, but the model that you choose in them s
 
 ## In work
 
-The next update is being tested. It brings:
-
-- ready-made films for a question, steps, a comparison and a number, which take over other words, photos and products
-- new checks: covered product, empty stretches, pale text, a voice that is too quiet, numbers without a source
-- a product page with sections that follow the story of the film
-- an improved example film, with more helpers for scenes
-- an optional ear, a speech recogniser on your computer that names words of the voice which cannot be understood
+- The ready-made films get what the judges missed most: quieter notes, whole cards, an ending without a hole, and a longer look at the proof
+- A fourth ready-made film, for one number that surprises. It is meant for a report or a dashboard, where `question` does not fit
+- Hints for cards that are cut off at their top, for something that runs over the logo or a text on its way, and for sample data that nobody calls a sample. Less reading time that a film may simply mark as such
 
 What exactly has arrived stands in [CHANGELOG.md](CHANGELOG.md).

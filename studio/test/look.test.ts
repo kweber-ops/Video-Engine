@@ -100,6 +100,12 @@ describe('look: a span of seconds', { concurrency: 2 }, () => {
     for (const [format, fit] of [['tall', 10], ['wide', 12]] as const) { const x = at([[0, 6]], { format }), gaps = x.slice(1).map((t, i) => t - x[i]!); assert.deepEqual([x.length, x[0], x.at(-1)], [fit, 0, 5.97]); assert.ok(Math.max(...gaps) - Math.min(...gaps) < .05, `${gaps}`); }
     const both = at([1.5, [4, 5]]); assert.deepEqual([both.length, both[0], both[1], both.at(-1)], [10, 1.5, 4, 5], 'all of it on one sheet'); assert.deepEqual(at([[0, 1], [4, 5]]).filter(t => t <= 1).length, 5);
   });
+  // A finger is there for 0.4 s. Pictures at regular seconds miss it, and then nobody looks whether one sees the press.
+  it('has a picture of every press, on the sheet of the film and of its scene', () => {
+    const made = filmFor(film(r), 'de'), film2 = { ...made, effects: [...made.effects, { ...made.effects[0]!, id: 's01.tap', kind: 'clack' as const, at: 1.63 }] }, at = (o: Partial<LookOptions>) => secondsOf(film2, { format: 'tall', lang: 'de', ...o }).map(t => +t.toFixed(2));
+    assert.deepEqual(at({}).filter(t => t > 1.4 && t < 2.1), [1.5, 1.78, 2]); const one = at({ scene: 's01', sheet: true }); assert.equal(one.length, 10); assert.ok(one.includes(1.77) || one.includes(1.8), `${one}`); assert.deepEqual([...one].sort((a, b) => a - b), one);
+    assert.equal(at({ scene: 's02', sheet: true }).length, 10); assert.deepEqual(at({ scene: 's01' }), secondsOf(made, { format: 'tall', lang: 'de', scene: 's01' }).map(t => +t.toFixed(2)), 'the still stays the still');
+  });
   it('says what is wrong with a span', () => {
     assert.throws(() => at([4, [6, 5], 2]), says('no-second', /6-5 runs backwards/, /a point and not a comma, for example 4\.6-5\.2/)); assert.throws(() => at([[5, 7]]), says('no-second', /no second 7/, /0 to 6 s/)); assert.throws(() => at([[2.5, 3.5]], { scene: 's02' }), says('no-second', /Second 2\.5 is not in scene s02/));
   });
@@ -114,6 +120,26 @@ describe('look: a span of seconds', { concurrency: 2 }, () => {
     const tool = command.input['~standard'].jsonSchema.input({ target: 'draft-2020-12' }) as { properties: { at: { items: unknown } } }; assert.deepEqual(tool.properties.at.items, { type: ['number', 'string'] }, 'a tool may send both');
     const q = await own(t), sent = await run(q, { at: ['1-1.2'] }); assert.ok(sent.ok, sent.text); assert.equal(sent.pictures?.length, 1); assert.match(sent.text, /npx studio look mini --at 1-1\.2 --format wide/);
   });
+});
+
+// The guide sends people to the changes of scene to see whether something jumps. So the pictures say it as well.
+it('at a change of scene it names what jumps, and in one scene what the checks name', async t => {
+  const q = await own(t), code = (id: string) => join(q.dir, 'scenes', `${id}.js`), scene = (id: string, body: string) => writeFileSync(code(id), `export default { id: '${id}', draw(t, k) {\n    k.bg(k.color.paper); ${body}\n} };\n`);
+  const card = (x: number, w = 880) => `k.card({ x: ${x}, y: 900, s: 1, r: 0, o: 1, age: 9 }, { w: ${w}, h: 500, fill: k.color.card }, () => k.put('screen', 0, 0, ${w}));`;
+  scene('s01', card(540)); scene('s02', card(540)); const cuts = () => run(q, { cuts: true }), still = await cuts(); assert.ok(still.ok, still.text); assert.doesNotMatch(still.text, /Red in check/);
+  scene('s02', card(556)); const jump = (await cuts()).text; assert.match(jump, /^Red in check 2: 3\.0 s: at the change to "[^"]+" .* jumps: 16 px to the right\.$/m); assert.match(jump, /^Fix: Let it begin in scenes\/s02\.js where scenes\/s01\.js ends/m);
+  // What flies through the change is on its way and does not jump.
+  scene('s01', card(540).replace('x: 540', 'x: 540 + 900 * (t - 3)')); scene('s02', card(540).replace('x: 540', 'x: 540 + 900 * (t - 3)')); assert.doesNotMatch((await cuts()).text, /Red in check/);
+  // The headline stands too close to the card, once for a while and once for a moment, exactly in one of the pictures of the sheet. Only the first one is a mistake, for the checks as well.
+  const near = async (from: number, to: number) => { scene('s01', card(540)); scene('s02', `${card(540)} k.type('ask', { x: 540, y: t > ${from} && t < ${to} ? 612 : 300, s: 1, r: 0, o: 1, age: 9 }, { size: 60, flat: true, color: k.color.ink });`); return (await run(q, { scene: 's02', sheet: true })).text; };
+  assert.match(await near(4.05, 4.95), /^(Red in check 8|Not red, but look): .* px between "Per Frage durchsuchbar\."/m); assert.doesNotMatch(await near(4.25, 4.35), /px between "Per Frage/);
+});
+
+it('what the scenes share goes along with every one of them', async t => {
+  const q = await own(t), write = (id: string, code: string) => { const file = join(q.dir, 'scenes', `${id}.js`); writeFileSync(file, `export default { id: '${id}', draw(t, k) {\n${code}\n} };\n`); return file; };
+  const shared = write('shared', "return { ground: () => k.bg(k.color.accent), line: () =>\n  k.pointer([[100, 200], [500, 200]], 1, 6, k.color.accent2) };"); write('s01', 'k.shared.ground(); k.shared.line();'); write('s02', 'k.nothing();');
+  const p = { ...film(q), scenes: { ...film(q).scenes, shared } }, [still] = await drawStills(p, { scene: 's01', format: 'tall' }); assert.equal(hex(readPng(readFileSync(still!.file)).at(5, 5)), '#1450e5', 'and the broken scene hides nothing');
+  const [one] = await look(p, { format: 'tall', lang: 'de', at: [1], mode: 'page' }); assert.deepEqual(one!.left, ['scenes/shared.js (line 3)']);
 });
 
 describe('look: out of the exported MP4', () => {

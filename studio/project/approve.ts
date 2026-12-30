@@ -5,8 +5,9 @@ import { basename, dirname, join } from 'node:path';
 import { SIZE, type Format, type Lang, type Problem } from '../engine/types.ts';
 import { locked, patiently, readEvents, replaceFiles, writeEvents, type StudioEvent } from './events.ts';
 import { readJson, toText } from './json.ts';
+import { SAMPLE } from './new.ts';
 import { homeDir, StudioError, toUrlPath } from './paths.ts';
-import { factPrint, filesOf, planPrint, print, printFile, sourcePrint } from './print.ts';
+import { factPrint, filesOf, planPrint, print, printFile, sourcePrint, spokenTimes } from './print.ts';
 import { problems } from './problems.ts';
 import type { Project } from './read.ts';
 
@@ -166,7 +167,7 @@ async function filmParts(p: Project, lang: Lang, format: Format): Promise<Record
     ...planParts(p), title: s.title, 'main language': s.lang, 'scene names': s.scenes.map(x => x.name), 'seconds of the stills': s.scenes.map(x => x.still),
     'spoken lines': s.lines.map(l => [l.id, l.scene, l.fact, l.text[lang], l.say?.[lang], l.speed?.[lang]]), texts: s.texts.map(t => [t.id, t.role, t.fact, t.text[lang]]), cues: s.cues.map(c => [c.id, c.at[lang]]),
     movements: e.moves.map(({ tall, wide, ...m }) => [m, format === 'tall' ? tall : wide]), 'line starts': e.starts, sounds: e.effects, music: e.music, volumes: e.volume, colours: e.colors, 'reading times': e.holds,
-    'voice recording': [p.timing[lang], await printsOf(Object.values(p.timing[lang]?.lines ?? {}).map(l => join(p.dir, l.file)))], 'scene code': await printsOf(Object.values(p.scenes)),
+    'voice recording': [spokenTimes(p.timing[lang]), await printsOf(Object.values(p.timing[lang]?.lines ?? {}).map(l => join(p.dir, l.file)))], 'scene code': await printsOf(Object.values(p.scenes)),
     pictures: await printsOf(p.assets.flatMap(a => filesOf(a.file, a.frames)).map(f => join(p.dir, 'assets', f))),
     'brand kit': [{ ...b, logo: b.logo.words, fonts: Object.values(b.fonts).map(f => [f.family, f.track]) }, await printsOf([b.logo.mark, b.logo.markOnDark, ...Object.values(b.fonts).flatMap(f => f.files.map(x => x.url))])],
   };
@@ -275,7 +276,7 @@ function factsOf(p: Project, page = false): Set<string> {
 }
 
 /** Facts that a text names although they are not in facts.md, or not any more. Nobody can approve them. */
-export const goneFacts = (p: Project, page = false): string[] => [...factsOf(p, page)].filter(f => f !== 'none' && !f.startsWith('brand.') && !p.facts.some(x => x.id === f)).map(f => `the fact ${f} (not in facts.md)`);
+export const goneFacts = (p: Project, page = false): string[] => [...factsOf(p, page)].filter(f => f !== 'none' && !f.startsWith('brand.') && !p.facts.some(x => x.id === f)).map(f => (f === SAMPLE ? 'words of your own instead of the sample' : `the fact ${f} (not in facts.md)`));
 
 /** What is not approved yet, in words. Films: only those in the main language. page: also the facts that only the page names. */
 export function missing(p: Project, rows: Item[], kinds: What[], o: { format?: Format; page?: boolean } = {}): string[] {

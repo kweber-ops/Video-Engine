@@ -4,14 +4,13 @@ import { z } from 'zod';
 import { toUrlPath } from '../project/paths.ts';
 import type { Project } from '../project/read.ts';
 import type { PageCheck } from '../site/check.ts';
-import type { Size } from '../site/look.ts';
-import { answer, many, without } from './answer.ts';
+import { answer, hintRows, many, without } from './answer.ts';
 import { ahead, film } from './fields.ts';
 import type { Command, Ctx, Picture, Result } from './types.ts';
 
 type Do = 'new' | 'build' | 'look' | 'check';
-interface Input { film: string; do?: Do; ahead?: boolean; at?: string[]; size?: Size }
-interface Shot { name: string; png: Buffer; size: Size }
+interface Input { film: string; do?: Do; ahead?: boolean; at?: string[]; size?: string; calm?: boolean }
+interface Shot { name: string; png: Buffer; size: string }
 
 const DOES: Record<Do, (p: Project, o: Input, ctx: Ctx) => Promise<Result>> = {
   async new(p, _, ctx) {
@@ -37,16 +36,16 @@ const DOES: Record<Do, (p: Project, o: Input, ctx: Ctx) => Promise<Result>> = {
     ], { data: made });
   },
 
-  async look(p, { at, size }, ctx) {
-    const [{ lookPage, namesOf, shootPage }, { changedSince }] = await Promise.all([import('../site/look.ts'), import('../site/build.ts')]), few = !!at?.length && at.length * (size ? 1 : 2) <= 6, old = await changedSince(p);
+  async look(p, { at, size, calm }, ctx) {
+    const [{ lookPage, namesOf, shootPage }, { changedSince }] = await Promise.all([import('../site/look.ts'), import('../site/build.ts')]), few = !!at?.length && at.length * (size ? 1 : 2) <= 6, whole = !!calm && !at?.length, old = await changedSince(p);
     ctx.say('Opening the page like a visitor.');
-    const o = { ...(size ? { size } : {}), ...(at?.length ? { at } : {}) }, shots = few ? [] : await shootPage(p, o);
-    const pictures = few ? await lookPage(p, o) : await onSheets(p, 'page', `${p.film}, page`, shots, at?.length ? namesOf(shots.filter(s => s.size === shots[0]!.size)) : '');
+    const o = { ...(size ? { size } : {}), ...(at?.length ? { at } : {}), ...(calm ? { calm } : {}) }, shots = few ? [] : await shootPage(p, o);
+    const pictures = few ? await lookPage(p, o) : await onSheets(p, calm ? 'page-calm' : 'page', `${p.film}, page${calm ? ' without movement' : ''}`, shots, at?.length ? namesOf(shots.filter(s => s.size === shots[0]!.size)) : '', whole ? shots.length : 4);
     return answer(ctx, p.film, [
       old && `This is the page as it was before. ${old} Build it again before you judge it: npx studio site ${p.film} build --ahead`,
-      few ? `${many(pictures.length, 'picture')} of the page.` : 'Every section, and in the pinned ones every beat shortly before the next one begins. A sheet reads from left to right.',
-      !few && `One place in full size: npx studio site ${p.film} look --at <section>, or <section>@0.5 for the middle of it${size ? '' : `. Only the phone: --size phone`}`,
-      'Can every text be read, and does the picture show at this moment what the words beside it say?',
+      few ? `${many(pictures.length, 'picture')} of the page.` : whole ? 'The whole page from top to bottom, as somebody sees it who wants no movement. Each column goes on where the one before it ends.' : 'Every section, and in the pinned ones every beat shortly before the next one begins. A sheet reads from left to right.',
+      !few && `One place in full size: npx studio site ${p.film} look --at <section>, or <section>@0.5 for the middle of it${size ? '' : `. Only one window: --size phone, or --size 1024x768`}${whole ? '' : `. The whole page in one picture: npx studio site ${p.film} look --calm`}`,
+      whole ? 'Does each section look different from the one before it, and do the distances between them give the page a rhythm?' : 'Can every text be read, and does the picture show at this moment what the words beside it say?',
     ], { pictures });
   },
 
@@ -61,9 +60,9 @@ const DOES: Record<Do, (p: Project, o: Input, ctx: Ctx) => Promise<Result>> = {
 };
 
 /** A large window and a phone never share a sheet: beside a wide picture a tall one gets too small to read. */
-async function onSheets(p: Project, name: string, title: string, shots: Shot[], places = ''): Promise<Picture[]> {
+async function onSheets(p: Project, name: string, title: string, shots: Shot[], places = '', most = 4): Promise<Picture[]> {
   const { sheets } = await import('./sheets.ts'), out: Picture[] = [];
-  for (const size of ['desktop', 'phone'] as const) out.push(...await sheets(p, `${name}-${size}${places}`, `${title}, ${size === 'phone' ? 'phone' : 'large window'}`, shots.filter(s => s.size === size).map(s => ({ png: s.png, name: s.name })), 4));
+  for (const size of new Set(shots.map(s => s.size))) out.push(...await sheets(p, `${name}-${size}${places}`, `${title}, ${size === 'phone' ? 'phone' : size === 'desktop' ? 'large window' : `window ${size}`}`, shots.filter(s => s.size === size).map(s => ({ png: s.png, name: s.name })), most));
   return out;
 }
 
@@ -72,17 +71,19 @@ function summary(checks: PageCheck[]): string {
   const named = (state: PageCheck['state'], word: string): string => { const list = checks.filter(c => c.state === state); return list.length ? `, ${list.length} ${word} (${list.map(c => c.id).join(', ')})` : ''; }, green = checks.filter(c => c.state === 'ok').length;
   return green === checks.length ? `all ${green} green` : `${green} green${named('bad', 'red')}${named('open', 'open')}`;
 }
+const at = (x: PageCheck['items'][number]): string => `${x.where ? `${x.where}: ` : ''}${x.text}`;
 const rows = (checks: PageCheck[]): string[] => checks.flatMap((c, i) => [
-  `${i + 1} ${WORD[c.state]} ${c.name}: ${c.found}`, ...c.items.slice(0, MOST).flatMap(x => [`       ${x.where ? `${x.where}: ` : ''}${x.text}`, `       Fix: ${x.fix}`]), ...(c.items.length > MOST ? [`       and ${many(c.items.length - MOST, 'more place')}`] : []),
+  `${i + 1} ${WORD[c.state]} ${c.name}: ${c.found}`, ...c.items.slice(0, MOST).flatMap(x => [`       ${at(x)}`, `       Fix: ${x.fix}`]), ...(c.items.length > MOST ? [`       and ${many(c.items.length - MOST, 'more place')}`] : []), ...hintRows(c.hints?.map(x => ({ text: at(x), fix: x.fix }))).map(x => `       ${x}`),
 ]);
 
 export const site: Command<Input> = {
   name: 'site', title: 'Make the scrolling product page of a film, look at it and check it', short: 'Product page',
-  about: 'The page shows the same scenes as the film, and there the scroll position moves them. "new" writes a first projects/<film>/page.json from the plan, the facts and the brand kit, and says what it needs to become good. "build" turns page.json into the finished page in projects/<film>/site/dist/, which runs from any web host and any folder. "look" gives back pictures of every section and every beat, in a large window and on a phone: do that after every change. "check" measures facts, links, calm loading, order, narrow phones, texts that lie on the film, access and weight, and names for each red check the place and the smallest change. A page with a red check cannot be approved. Change page.json and site/parts/ by hand, build again, look again. Load the skill make-site first.',
+  about: 'The page shows the same scenes as the film, and there the scroll position moves them. "new" writes a first projects/<film>/page.json from the plan, the facts and the brand kit, and says what it needs to become good. "build" turns page.json into the finished page in projects/<film>/site/dist/, which runs from any web host and any folder. "look" gives back pictures of every section and every beat, in a large window and on a phone: do that after every change. With "calm" it gives the whole page in one picture. "check" measures facts, links, calm loading, order, narrow phones, texts that lie on the film, access and weight, and names for each red check the place and the smallest change. A page with a red check cannot be approved. Change page.json and site/parts/ by hand, build again, look again. Load the skill make-site first.',
   input: z.strictObject({
     film, do: z.enum(['new', 'build', 'look', 'check']).optional().describe('What to do. Left out: build'), ahead,
     at: z.array(z.string()).optional().describe('With "look", only these places: "kontakt" is a section, "ablauf@0.5" half way through it. A few of them come in full size. Left out: everything'),
-    size: z.enum(['desktop', 'phone']).optional().describe('With "look", only this window: "desktop" is 1440 x 900, "phone" is 390 x 844. Left out: both'),
+    size: z.string().optional().describe('With "look", only this window: "desktop" is 1440 x 900, "phone" is 390 x 844, and any other one is written like "1024x768". Left out: the two with a name'),
+    calm: z.boolean().optional().describe('With "look": the page as somebody sees it who wants no movement. Without "at" it comes from top to bottom in one picture for each window. That is the best picture of the whole page: it shows its rhythm, its distances, and whether two sections look alike'),
   }),
   args: ['film', 'do'], writes: true, tool: true,
   async run(o, ctx) { return DOES[o.do ?? 'build']((await import('../project/read.ts')).readProject(ctx.root, o.film), o, ctx); },

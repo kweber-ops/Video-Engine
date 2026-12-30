@@ -1,0 +1,14 @@
+[
+  { "do": "add", "at": "lines", "item": { "id": "l2", "scene": "s02", "fact": "none", "text": { "de": "3 Monate zum Quartalsende.", "en": "3 months to quarter end." }, "say": { "de": "3 Monate zum Quartals-ende." } } },
+  { "do": "add", "at": "texts", "item": { "id": "number", "role": "headline", "fact": "none", "text": { "de": "3 Monate", "en": "3 months" } } },
+  { "do": "add", "at": "texts", "item": { "id": "rest", "role": "headline", "fact": "none", "text": { "de": "zum Quartalsende.", "en": "to quarter end." } } },
+  { "do": "add", "at": "cues", "item": { "id": "answer", "at": { "de": "l2", "en": "l2" } } },
+  { "do": "add", "at": "starts", "item": { "id": "l2", "t": 0 } },
+  { "do": "add", "at": "moves", "item": { "id": "s02.field", "name": "Die Frage, klein", "t": -2, "preset": "calm", "tall": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s02.card", "name": "Die Karte der Antwort", "t": -2, "preset": "calm", "tall": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s02.number", "name": "Die Antwort", "t": -0.1, "preset": "rise", "tall": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "moves", "item": { "id": "s02.rest", "name": "Die zweite Zeile", "t": 0.5, "preset": "rise", "tall": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 }, "wide": { "x": 0, "y": 0, "s": 1, "r": 0, "o": 1 } } },
+  { "do": "add", "at": "effects", "item": { "id": "s02.hit", "kind": "impact", "t": 0, "gain": 0.8 } },
+  { "do": "add", "at": "effects", "item": { "id": "s02.rest", "kind": "hit", "t": 0.5, "gain": 0.45 } },
+  { "do": "add", "at": "music/sections", "item": { "id": "s02", "layers": ["kick", "bass", "hat", "pad"], "cut": 1600 } }
+]

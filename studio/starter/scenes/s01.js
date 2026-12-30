@@ -8,6 +8,7 @@ export default {
 
     k.bg(k.color.paper);
     k.glow(app.x, app.y, 900, k.color.accent2, 0.22);
+    k.logo(k.mo('s01.sign', t), 64, false, true);                                              // the sign of the logo: whose film this is, from the first picture on
     k.type('product', k.mo('s01.product', t), { ...line, with: 'action' });
     k.type('action', k.mo('s01.action', t), { ...line, with: 'product' });
     k.card(app, { w: W, h: H, fill: k.color.card, r: 40, shadow: true }, () => k.group({ x: 0, y: 0, s: near }, () => {

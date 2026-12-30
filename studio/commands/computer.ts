@@ -56,11 +56,11 @@ export const phone: Command<{ film?: string; port?: number; stay?: boolean }> = 
   },
 };
 
-export const setup: Command<{ lang?: string[] }> = {
+export const setup: Command<{ lang?: string[]; ears?: boolean }> = {
   name: 'setup', title: 'Install what is missing: Python with the voice, ffmpeg, the browser',
   about: 'Loads what the studio needs and what is not there yet: Python packages with the voice engine, the German voice, ffmpeg and the browser that draws the pictures. Everything goes into the folder .video-studio in the home folder, only the browser has a folder of its own. Nothing changes in other programs, and what is there already stays. All of it comes from the internet, so an assistant asks the person before it starts this.',
-  input: z.strictObject({ lang: z.array(z.string()).optional().describe('Voices of other languages as well, for example en. The German one always comes along') }), args: [], writes: true, tool: false,
-  async run({ lang }, ctx) { await (await import('../setup/setup.ts')).setup({ say: ctx.say, signal: ctx.signal, ...(lang ? { langs: lang } : {}) }); return { ok: true, text: 'Everything the studio needs is installed.\n\nNext: npx studio show' }; },
+  input: z.strictObject({ lang: z.array(z.string()).optional().describe('Voices of other languages as well, for example en. The German one always comes along'), ears: z.boolean().optional().describe('Also the ear of the studio (250 MB): it listens to the voice, names words that are hard to understand and keeps the clearest of several recordings. Nobody has to have it') }), args: [], writes: true, tool: false,
+  async run({ lang, ears }, ctx) { await (await import('../setup/setup.ts')).setup({ say: ctx.say, signal: ctx.signal, ...(lang ? { langs: lang } : {}), ...(ears ? { ears } : {}) }); return { ok: true, text: 'Everything the studio needs is installed.\n\nNext: npx studio show' }; },
 };
 
 export const mcp: Command = {

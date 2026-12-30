@@ -438,6 +438,14 @@ describe('finding the way', () => {
     writeFileSync(file, scene()); await alert.waitFor({ state: 'detached' }); await panel.getByText(/^\d+ lines$/).waitFor(); assert.ok(await v.drawn());
   });
 
+  visit('what the scenes share', async v => {
+    const file = (name: string) => join(v.r.dir, 'scenes', name), share = (color: string, more = '') => writeFileSync(file('shared.js'), `export default {\n  id: 'shared',\n  draw(t, k) {${more}\n    return { sheet(m) { k.card(m, { w: 400, h: 130, fill: k.color.${color}, r: 0 }, () => {}); } };\n  },\n};\n`);
+    const by = "k.card(k.mo('s01.contracts', t), { w: 400, h: 130, fill: k.color.accent, r: 0 }, () => {});"; assert.ok(scene().includes(by)); writeFileSync(file('s01.js'), scene().replace(by, "k.shared.sheet(k.mo('s01.contracts', t));")); share('accent'); await v.open(DESK); const alert = v.page.locator('.issue');
+    share('accent', '\n    k.typo(1);'); await alert.getByText('scenes/shared.js, line 4, at 2.50 s').waitFor(); await alert.getByText('k.typo is not a function').waitFor(); assert.ok(await v.drawn(), 'the last good picture stays');
+    share('night', '\n    Math.random();'); await alert.getByText('"Math.random" gives another number each time. Use k.rnd(i).').waitFor(); await alert.getByText('scenes/shared.js, line 4', { exact: true }).waitFor();
+    share('night'); await alert.waitFor({ state: 'detached' }); await until(async () => !await middle(v.page, ACCENT), 'the new colour of what they share');
+  });
+
   visit('a scene that has never worked', async v => {
     const file = join(v.r.dir, 'scenes', 's01.js'); writeFileSync(file, `const spy = () => window.document;\n${scene()}`); const opens = v.open(DESK), page = await until(() => v.page, 'a window'), alert = page.locator('.issue'); opens.catch(() => { /* if something fails before, that is the error to show */ });
     await alert.getByText('scenes/s01.js, line 1', { exact: true }).waitFor(); const said = await alert.innerText(); assert.match(said, /"window" brings in the page\./); assert.match(said, /There is no older picture of this scene that could stand here\./); assert.doesNotMatch(said, /last state that worked/);
@@ -463,8 +471,8 @@ describe('finding the way', () => {
   visit('a preset that the page does not know', async v => {
     // The studio was updated while this page was open, or somebody has written the file by hand.
     await v.open(DESK); const { page } = v, chip = page.locator('.score').getByRole('button', { name: /^Verträge/ }).first(); await v.select('Verträge'); const curve = page.locator('.motion .curve'), arrives = async (name: string) => { change<Edit>(join(v.r.dir, 'edit.json'), e => { e.moves.find(m => m.id === 's01.contracts')!.preset = name as PresetName; }); await until(async () => (await curve.getAttribute('aria-label'))?.startsWith(name), `${name} on the page`); };
-    await arrives('drop'); const ways = page.getByRole('radiogroup', { name: 'How it arrives' }); assert.deepEqual([await ways.locator('[aria-checked="true"]').count(), await ways.locator('[tabindex="0"]').count()], [0, 1], 'none of them is chosen, and the keyboard still gets there'); assert.ok(await chip.isVisible());
-    await page.reload(); await page.waitForSelector('main.app'); await v.select('Verträge'); for (const tab of ['Checks', 'Approve']) await v.tab(tab); assert.equal(await curve.getAttribute('aria-label'), 'drop, 0.60 s');
+    await arrives('tumble'); const ways = page.getByRole('radiogroup', { name: 'How it arrives' }); assert.deepEqual([await ways.locator('[aria-checked="true"]').count(), await ways.locator('[tabindex="0"]').count()], [0, 1], 'none of them is chosen, and the keyboard still gets there'); assert.ok(await chip.isVisible());
+    await page.reload(); await page.waitForSelector('main.app'); await v.select('Verträge'); for (const tab of ['Checks', 'Approve']) await v.tab(tab); assert.equal(await curve.getAttribute('aria-label'), 'tumble, 0.60 s');
     await arrives('constructor'); await arrives('pop'); await v.drawn();
   });
 

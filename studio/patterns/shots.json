@@ -2,6 +2,8 @@
   "version": 1,
   "build": { "entry": "demo-app/src/main.tsx", "out": "demo-app/dist/app.js" },
   "shots": [
+    { "id": "button", "url": "demo-app/index.html?view=ask", "size": [1600, 1000], "scale": 6, "select": "xpath=//input/following-sibling::div", "product": true, "fact": "none" },
+    { "id": "page", "url": "demo-app/index.html?view=answer", "size": [1600, 1200], "scale": 5, "select": "xpath=//div[div[text()='Fundstellen']]", "width": 350, "product": true, "fact": "none" },
     { "id": "empty", "url": "demo-app/index.html?view=ask", "size": [1600, 1000], "scale": 3, "clip": [298, 65, 1302, 935], "steps": [{ "type": " ", "into": "input" }], "hide": ["xpath=//div[div[text()='Garantie Förderband']]", "text=Fragen Sie in normaler Sprache. Jede Antwort mit Fundstelle."], "product": true, "fact": "none" },
     { "id": "question", "url": "demo-app/index.html?view=ask", "size": [1600, 1000], "scale": 3, "clip": [298, 65, 1302, 935], "steps": [{ "type": "Welche Kündigungsfrist hat der Wartungsvertrag Halle 3?", "into": "input" }], "hide": ["xpath=//div[div[text()='Garantie Förderband']]", "text=Fragen Sie in normaler Sprache. Jede Antwort mit Fundstelle."], "product": true, "fact": "none" },
     { "id": "answer", "url": "demo-app/index.html?view=ask", "size": [1600, 1000], "scale": 3, "clip": [298, 65, 1302, 935], "steps": [{ "type": "Welche Kündigungsfrist hat der Wartungsvertrag Halle 3?", "into": "input" }, { "click": "xpath=//input/following-sibling::div" }, { "wait": "text=Fundstellen" }], "product": true, "fact": "none" },
